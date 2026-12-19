@@ -21,8 +21,13 @@ function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF
   if(new Set(chits.map(c=>c.id)).size!==chits.length||chits.some(c=>!THEMES[c.points]))throw new Error("Invalid batch records.");
   const doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
   const ordered=[...chits].sort((a,b)=>a.serial-b.serial);
-  // 6 columns × 10 rows on A4 portrait. The QR is always a vector square.
-  const w=27.5,h=27.5,gapX=1,gapY=1,left=20,top=6.5,perPage=60,cols=6;
+  // A4 portrait: 7 columns x 10 rows (70 square chits per sheet).
+  // Center the grid automatically: 198.5 mm wide, with 5.75 mm side margins.
+  // Preserve the QR quiet zone, serial label, point band and safe cutting space.
+  const w=27.5,h=27.5,gapX=1,gapY=1,top=6.5,cols=7,rows=10;
+  const perPage=cols*rows;
+  const gridWidth=cols*w+(cols-1)*gapX;
+  const left=(doc.internal.pageSize.getWidth()-gridWidth)/2;
   const stroke=(rgb)=>doc.setDrawColor(...rgb);
   const fill=(rgb)=>doc.setFillColor(...rgb);
   const ink=(rgb)=>doc.setTextColor(...rgb);

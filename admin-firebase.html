@@ -812,12 +812,14 @@
               <button type="button" data-qr-mode="1" aria-pressed="false">1 Point</button>
               <button type="button" data-qr-mode="2" aria-pressed="false">2 Points</button>
               <button type="button" data-qr-mode="3" aria-pressed="false">3 Points</button>
+              <button type="button" data-qr-mode="5" aria-pressed="false">5 Points</button>
               <button type="button" data-qr-mode="mixed" aria-pressed="true">Mixed chits</button>
             </div>
             <div class="qr-grid">
               <label class="qr-quantity" data-points="1"><span>1 POINT</span><input id="qrQty1" type="number" min="0" max="400" step="1" value="20" inputmode="numeric"></label>
               <label class="qr-quantity" data-points="2"><span>2 POINTS</span><input id="qrQty2" type="number" min="0" max="400" step="1" value="15" inputmode="numeric"></label>
               <label class="qr-quantity" data-points="3"><span>3 POINTS</span><input id="qrQty3" type="number" min="0" max="400" step="1" value="10" inputmode="numeric"></label>
+              <label class="qr-quantity" data-points="5"><span>5 POINTS</span><input id="qrQty5" type="number" min="0" max="400" step="1" value="0" inputmode="numeric"></label>
             </div>
             <p id="qrQuantitySummary" class="qr-summary"></p>
             <button id="qrGenerate" class="qr-primary" type="button">GENERATE PRINTABLE PDF</button>
@@ -839,7 +841,7 @@
             <div class="qr-filter">
               <input id="qrSearch" type="search" placeholder="Name, ID, batch or serial" aria-label="Search QR codes">
               <select id="qrFilterStatus" aria-label="Redemption status"><option value="">Active chits</option><option value="unused">Unused</option><option value="redeemed">Redeemed</option><option value="disabled">Disabled</option></select>
-              <select id="qrFilterPoints" aria-label="Point category"><option value="">All point values</option><option value="1">1 point</option><option value="2">2 points</option><option value="3">3 points</option></select>
+              <select id="qrFilterPoints" aria-label="Point category"><option value="">All point values</option><option value="1">1 point</option><option value="2">2 points</option><option value="3">3 points</option><option value="5">5 points</option></select>
               <select id="qrFilterBatch" aria-label="Filter batch"><option value="">All batches</option></select>
               <select id="qrFilterTerm" aria-label="Filter term"><option value="">All terms</option></select>
             </div>

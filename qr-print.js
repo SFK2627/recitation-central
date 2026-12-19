@@ -2,7 +2,8 @@
 const THEMES={
   1:{ink:[12,112,97],light:[231,248,240],label:"1 POINT"},
   2:{ink:[28,81,166],light:[234,242,255],label:"2 POINTS"},
-  3:{ink:[111,56,151],light:[246,236,255],label:"3 POINTS"}
+  3:{ink:[111,56,151],light:[246,236,255],label:"3 POINTS"},
+  5:{ink:[180,83,9],light:[255,237,213],label:"5 POINTS"}
 };
 function redemptionUrl(code,pageUrl=location.href){
   // The secret stays in the URL fragment, not in the hosting server's request logs.

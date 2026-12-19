@@ -20,7 +20,8 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     deleting=true;bulkState();const owner=adminUid;let done=0,skipped=0,failed=0;
     try{for(let i=0;i<ids.length;i+=8){if(adminUid!==owner){failed+=ids.length-i;break;} await Promise.all(ids.slice(i,i+8).map(async code=>{try{const r=await call("disableQrChit",{code});if(r.status==="disabled")done++;else skipped++;}catch(e){failed++;}}));status("Deleting: "+(done+skipped+failed)+" / "+ids.length);}}finally{deleting=false;selected.clear();renderMonitor();status(done+" disabled; "+skipped+" skipped; "+failed+" failed.",failed>0);}
   }
-  const qty=[1,2,3].map(n=>el("qrQty"+n));
+  const values=[1,2,3,5];
+  const qty=values.map(n=>el("qrQty"+n));
   const status=(message,error=false)=>{el("qrStatus").textContent=message;el("qrStatus").dataset.error=String(error);};
   const storageKey=()=> "rcQrLocalPending:"+adminUid;
   const urlInput=el("qrPublicUrl");
@@ -28,10 +29,10 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   urlInput.addEventListener("change",()=>{try{localStorage.setItem("rcQrRedemptionUrl",urlInput.value.trim());}catch{}});
   function restorePending(){try{pending=JSON.parse(localStorage.getItem(storageKey())||"null");}catch{pending=null;}}
   function savePending(value){pending=value;try{value?localStorage.setItem(storageKey(),JSON.stringify(value)):localStorage.removeItem(storageKey());}catch{}}
-  function setBusy(value){busy=value;el("qrGenerate").disabled=value;el("qrPrint").disabled=value||!el("qrBatch").value||!!allBatches.find(b=>b.batchId===el("qrBatch").value)?.pdfIssuedAt;el("qrGenerate").textContent=value?"PLEASE WAIT…":"GENERATE PRINTABLE PDF";qty.forEach((q,i)=>q.disabled=value||(mode!=="mixed"&&mode!==String(i+1)));document.querySelectorAll("[data-qr-mode]").forEach(b=>b.disabled=value);}
-  function quantities(){return Object.fromEntries(qty.map((q,i)=>[i+1,mode!=="mixed"&&mode!==String(i+1)?0:Number(q.value)]));}
-  function updateQty(){const q=quantities(),sum=Object.values(q).reduce((a,b)=>a+b,0);el("qrQuantitySummary").textContent=sum+" chits • "+(q[1]+2*q[2]+3*q[3])+" total possible points • A4, 60 chits/page • "+Math.ceil(sum/60)+" page(s) (maximum "+MAX+" per batch)";}
-  function changeMode(next){mode=next;document.querySelectorAll("[data-qr-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qrMode===mode)));qty.forEach((q,i)=>q.disabled=busy||(mode!=="mixed"&&mode!==String(i+1)));updateQty();}
+  function setBusy(value){busy=value;el("qrGenerate").disabled=value;el("qrPrint").disabled=value||!el("qrBatch").value||!!allBatches.find(b=>b.batchId===el("qrBatch").value)?.pdfIssuedAt;el("qrGenerate").textContent=value?"PLEASE WAIT…":"GENERATE PRINTABLE PDF";qty.forEach((q,i)=>q.disabled=value||(mode!=="mixed"&&mode!==String(values[i])));document.querySelectorAll("[data-qr-mode]").forEach(b=>b.disabled=value);}
+  function quantities(){return Object.fromEntries(qty.map((q,i)=>[values[i],mode!=="mixed"&&mode!==String(values[i])?0:Number(q.value)]));}
+  function updateQty(){const q=quantities(),sum=Object.values(q).reduce((a,b)=>a+b,0);el("qrQuantitySummary").textContent=sum+" chits • "+(values.reduce((sum,n)=>sum+n*q[n],0))+" total possible points • A4, 60 chits/page • "+Math.ceil(sum/60)+" page(s) (maximum "+MAX+" per batch)";}
+  function changeMode(next){mode=next;document.querySelectorAll("[data-qr-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qrMode===mode)));qty.forEach((q,i)=>q.disabled=busy||(mode!=="mixed"&&mode!==String(values[i])));updateQty();}
   function showView(name){document.querySelectorAll("[data-qr-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.qrTab===name)));document.querySelectorAll(".qr-view").forEach(v=>v.hidden=v.dataset.view!==name);page=0;renderMonitor();}
   function renderBatches(){
     const select=el("qrBatch"),filter=el("qrFilterBatch"),old=select.value,oldFilter=filter.value;
@@ -144,7 +145,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     let target;try{target=redemptionPage();}catch(e){status(e.message,true);return;}
     const q=quantities(),sum=Object.values(q).reduce((a,b)=>a+b,0);
     if(Object.values(q).some(n=>!Number.isInteger(n)||n<0)||sum<1||sum>MAX){status("Enter whole-number quantities totaling 1–"+MAX+" chits.",true);return;}
-    if(pending&&JSON.stringify(pending.quantities)!==JSON.stringify(q)){status("A previous generation request is pending. Restore its original quantities or use Recover pending batch before generating a new one.",true);return;}
+    if(pending&&values.some(n=>(pending.quantities[n]??0)!==q[n])){status("A previous generation request is pending. Restore its original quantities or use Recover pending batch before generating a new one.",true);return;}
     if(!confirm("Register "+sum+" new redeemable QR chits?"+(target.startsWith("file:")?" The local QR link works on this computer only. Use your public URL before issuing a production batch.":"")))return;
     const request=pending||{requestId:window.RecitationQrApi.randomToken(),quantities:q};savePending(request);setBusy(true);status("Registering QR chits in Firebase…");
     try{const result=await call("generateQrBatch",request);savePending(null);status("Batch registered. Preparing your print-ready PDF…");await downloadBatch(result.batchId);}catch(e){status((pending?"Registration not confirmed. Use Recover pending batch to safely retry. ":"Batch registered; check its issuance status under Previous batches. ")+e.message,true);}finally{setBusy(false);}

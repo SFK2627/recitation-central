@@ -8,7 +8,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/recitationAdmins/$(request.auth.uid)).data.get('enabled', false) == true));
     }
     function tokenOk(code) { return code is string && code.matches('[A-Za-z0-9_-]{43}'); }
-    function pointsOk(points) { return points is int && points in [1,2,3]; }
+    function pointsOk(points) { return points is int && points in [1,2,3,5]; }
     function qrPath(code) { return /databases/$(database)/documents/qrChits/$(code); }
     function logPath(code) { return /databases/$(database)/documents/recitationLogs/$('qr_' + code); }
     function studentPath(id) { return /databases/$(database)/documents/students/$(id); }
@@ -109,10 +109,10 @@ service cloud.firestore {
     function validNewBatch(id,d) {
       return tokenOk(id) && d.keys().hasOnly(['batchId','quantities','total','createdAt','createdBy']) &&
         d.batchId==id && d.createdBy==request.auth.uid && d.createdAt==request.time &&
-        d.quantities.keys().hasOnly(['1','2','3']) &&
-        d.quantities['1'] is int && d.quantities['2'] is int && d.quantities['3'] is int &&
-        d.quantities['1']>=0 && d.quantities['2']>=0 && d.quantities['3']>=0 &&
-        d.total==d.quantities['1']+d.quantities['2']+d.quantities['3'] && d.total>=1 && d.total<=400;
+        d.quantities.keys().hasOnly(['1','2','3','5']) &&
+        d.quantities['1'] is int && d.quantities['2'] is int && d.quantities['3'] is int && d.quantities.get('5',0) is int &&
+        d.quantities['1']>=0 && d.quantities['2']>=0 && d.quantities['3']>=0 && d.quantities.get('5',0)>=0 &&
+        d.total==d.quantities['1']+d.quantities['2']+d.quantities['3']+d.quantities.get('5',0) && d.total>=1 && d.total<=400;
     }
     function validNewChit(code,d) {
       let batch = getAfter(/databases/$(database)/documents/qrBatches/$(d.batchId)).data;

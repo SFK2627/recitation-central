@@ -7,3 +7,5 @@
 #qrSetup p{margin:8px 0;line-height:1.5}
 #qrSetup input,#qrPublicUrl{width:100%;min-width:0;padding:9px;border:1px solid #cad7e4;border-radius:9px;color:#20344d;background:#fff;font-size:13px}
 #qrSetup button{margin-top:7px}
+
+#qrAdmin .qr-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#qrAdmin .qr-quantity[data-points="5"]{background:#ffedd5;color:#b45309}@media(max-width:600px){#qrAdmin .qr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

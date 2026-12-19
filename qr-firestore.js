@@ -16,20 +16,20 @@
       const uid=auth.currentUser.uid;
       const q={};
       let total=0;
-      for(const n of [1,2,3]){
+      for(const n of [1,2,3,5]){
         const v=quantities?.[n]??0;
         if(!Number.isSafeInteger(v)||v<0||v>400)throw new Error("Enter valid whole-number quantities.");
         q[n]=v;total+=v;
       }
       if(total<1||total>400)throw new Error("Generate 1–400 chits per batch.");
       const batchId=requestId,batchRef=ref("qrBatches",batchId),tokens=[];
-      for(const points of [1,2,3])for(let i=0;i<q[points];i++)tokens.push({code:randomToken(),points,serial:tokens.length+1});
+      for(const points of [1,2,3,5])for(let i=0;i<q[points];i++)tokens.push({code:randomToken(),points,serial:tokens.length+1});
       if(new Set(tokens.map(t=>t.code)).size!==tokens.length)throw new Error("Unique token generation failed. Please retry.");
       await runTransaction(db,async tx=>{
         const previous=await tx.get(batchRef);
         if(previous.exists()){
           const d=previous.data();
-          if(d.createdBy!==uid||[1,2,3].some(n=>d.quantities[n]!==q[n]))throw new Error("This request already belongs to a different batch.");
+          if(d.createdBy!==uid||[1,2,3,5].some(n=>(d.quantities[n]??0)!==q[n]))throw new Error("This request already belongs to a different batch.");
           return;
         }
         tx.set(batchRef,{batchId,quantities:q,total,createdBy:uid,createdAt:time()});
@@ -44,7 +44,7 @@
       const d=s.data();
       if(d.status==="redeemed")return {status:"redeemed"};
       if(d.status!=="unused")return {status:"disabled"};
-      return [1,2,3].includes(d.points)?{status:"unused",points:d.points}:{status:"invalid"};
+      return [1,2,3,5].includes(d.points)?{status:"unused",points:d.points}:{status:"invalid"};
     }
     async function disableQrChit({code}){
       if(!auth?.currentUser)throw new Error("Please sign in first.");
@@ -75,7 +75,7 @@
         const chit=chitSnap.data();
         if(chit.status==="redeemed")return {status:"redeemed"};
         if(chit.status!=="unused")return {status:"disabled"};
-        if(![1,2,3].includes(chit.points))return {status:"invalid"};
+        if(![1,2,3,5].includes(chit.points))return {status:"invalid"};
         const studentSnap=await tx.get(studentRef);
         if(!studentSnap.exists())return {status:"student-not-found"};
         const student=studentSnap.data();

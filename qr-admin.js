@@ -12,6 +12,14 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   const {printChits}=window.RecitationQrPrint;
   let allBatches=[],allCodes=[],rawCodes=[],claimLogs=[],rawTotals=[],totals=[],listeners=[],mode="mixed",page=0,busy=false,session=0,adminUid=null;
   let pending=null;
+  const selected=new Set(); let filteredUnused=[], deleting=false;
+  function bulkState(){el("qrSelectedCount").textContent=selected.size+" selected";for(const id of ["qrSelectAll","qrClearSelection","qrDeleteSelected","qrDeleteBatch","qrDeleteAll"])el(id).disabled=deleting||busy||(id==="qrDeleteSelected"&&!selected.size)||(id==="qrDeleteBatch"&&!el("qrFilterBatch").value);}
+  async function bulkDelete(ids){
+    if(deleting||busy||!adminUid)return; ids=[...new Set(ids)]; if(!ids.length)return;
+    if(!confirm("Permanently disable "+ids.length+" unused chits? Student points will not change."))return;
+    deleting=true;bulkState();const owner=adminUid;let done=0,skipped=0,failed=0;
+    try{for(let i=0;i<ids.length;i+=8){if(adminUid!==owner){failed+=ids.length-i;break;} await Promise.all(ids.slice(i,i+8).map(async code=>{try{const r=await call("disableQrChit",{code});if(r.status==="disabled")done++;else skipped++;}catch(e){failed++;}}));status("Deleting: "+(done+skipped+failed)+" / "+ids.length);}}finally{deleting=false;selected.clear();renderMonitor();status(done+" disabled; "+skipped+" skipped; "+failed+" failed.",failed>0);}
+  }
   const qty=[1,2,3].map(n=>el("qrQty"+n));
   const status=(message,error=false)=>{el("qrStatus").textContent=message;el("qrStatus").dataset.error=String(error);};
   const storageKey=()=> "rcQrLocalPending:"+adminUid;
@@ -44,11 +52,13 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     const termList=[...new Set(allCodes.filter(c=>c.schoolYear&&c.termId).map(c=>c.schoolYear+" / "+(c.termName||c.termId)))].sort().reverse();
     term.replaceChildren(new Option("All terms",""));termList.forEach(t=>term.add(new Option(t,t)));if(termList.includes(lastTerm))term.value=lastTerm;
     const search=el("qrSearch").value.trim().toLowerCase(),statusFilter=el("qrFilterStatus").value,pointFilter=el("qrFilterPoints").value,batchFilter=el("qrFilterBatch").value;
-    const visible=allCodes.filter(c=>(!statusFilter||c.status===statusFilter)&&(!pointFilter||String(c.points)===pointFilter)&&(!batchFilter||c.batchId===batchFilter)&&(!term.value||c.schoolYear+" / "+(c.termName||c.termId)===term.value)&&(!search||[c.fullName,c.studentId,c.section,c.batchId,c.id,c.serial].join(" ").toLowerCase().includes(search)));
+    const visible=allCodes.filter(c=>(statusFilter?c.status===statusFilter:c.status!=="disabled")&&(!pointFilter||String(c.points)===pointFilter)&&(!batchFilter||c.batchId===batchFilter)&&(!term.value||c.schoolYear+" / "+(c.termName||c.termId)===term.value)&&(!search||[c.fullName,c.studentId,c.section,c.batchId,c.id,c.serial].join(" ").toLowerCase().includes(search)));
+    const unusedIds=new Set(allCodes.filter(c=>c.status==="unused").map(c=>c.id));for(const id of selected)if(!unusedIds.has(id))selected.delete(id);filteredUnused=visible.filter(c=>c.status==="unused").map(c=>c.id);bulkState();
     const size=50,count=Math.max(1,Math.ceil(visible.length/size));page=Math.min(page,count-1);
     const body=el("qrRows");body.replaceChildren();
     for(const c of visible.slice(page*size,page*size+size)){
       const tr=make("tr");const cell=(v)=>tr.appendChild(make("td",v));
+      const pick=make("td");if(c.status==="unused"){const cb=make("input");cb.type="checkbox";cb.checked=selected.has(c.id);cb.disabled=deleting;cb.setAttribute("aria-label","Select chit "+c.serial);cb.onchange=()=>{cb.checked?selected.add(c.id):selected.delete(c.id);bulkState();};pick.append(cb);}tr.append(pick);
       cell(c.batchId.slice(0,8).toUpperCase()+" / "+c.serial);cell(c.points+" pt"+(c.points!==1?"s":""));
       const st=make("td"),badge=make("span",c.status.toUpperCase(),"qr-badge");badge.dataset.status=c.status;st.append(badge);tr.append(st);
       cell(c.fullName||"—");cell(c.studentId||"—");cell(c.section||"—");cell(formatDate(c.redeemedAt));cell(c.termName?c.schoolYear+" · "+c.termName:"—");
@@ -60,13 +70,13 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
           window.open(url,"_blank","noopener,noreferrer");
         }catch(e){status(e.message,true);}});
         action.append(open);
-        const b=make("button","Disable");b.type="button";
+        const b=make("button","Delete");b.type="button";
         b.addEventListener("click",async()=>{if(!confirm("Permanently disable this unused "+c.points+"-point chit?"))return;b.disabled=true;try{const r=await call("disableQrChit",{code:c.id});status(r.status==="disabled"?"Chit disabled permanently.":r.status==="redeemed"?"This chit was redeemed before it could be disabled.":"Chit no longer exists.");}catch(e){status(e.message,true);b.disabled=false;}});
         action.append(b);
       }else action.textContent="—";
       tr.append(action);body.append(tr);
     }
-    if(!visible.length){const tr=make("tr"),td=make("td","No matching QR codes.");td.colSpan=9;tr.append(td);body.append(tr);}
+    if(!visible.length){const tr=make("tr"),td=make("td","No matching QR codes.");td.colSpan=10;tr.append(td);body.append(tr);}
     el("qrPageLabel").textContent=(visible.length? page*size+1:0)+"–"+Math.min((page+1)*size,visible.length)+" of "+visible.length;
     el("qrPrev").disabled=page===0;el("qrNext").disabled=page>=count-1;
     renderTotals();
@@ -105,6 +115,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     const snap=await getDocs(query(collection(db,"qrChits"),where("batchId","==",id)));
     const records=snap.docs.map(d=>({...d.data(),id:d.id}));
     if(!b){const batchSnap=await getDocs(query(collection(db,"qrBatches"),where("batchId","==",id)));if(batchSnap.empty)throw new Error("Batch not found.");Object.assign(batch,batchSnap.docs[0].data());}
+    if(records.some(c=>c.status!=="unused"))throw new Error("This batch contains used or disabled chits. Generate a new batch instead.");
     const pdf=printChits(batch,records,{pageUrl,save:false});
     await runTransaction(db,async tx=>{
       const ref=doc(db,"qrBatches",id), current=await tx.get(ref);
@@ -115,6 +126,11 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     pdf.save("recitation-chits-"+id.slice(0,12)+".pdf");
     status("PDF downloaded. Batch "+id.slice(0,10).toUpperCase()+" contains "+batch.total+" registered QR codes. Duplicate downloads are blocked."+ (pageUrl.startsWith("file:")?" Local test URL: this PDF works on this computer only. Use a public URL before generating a new batch.":""));
   }
+  el("qrSelectAll").onclick=()=>{filteredUnused.forEach(id=>selected.add(id));renderMonitor();};
+  el("qrClearSelection").onclick=()=>{selected.clear();renderMonitor();};
+  el("qrDeleteSelected").onclick=()=>bulkDelete([...selected]);
+  el("qrDeleteBatch").onclick=()=>{const id=el("qrFilterBatch").value;if(id)bulkDelete(allCodes.filter(c=>c.status==="unused"&&c.batchId===id).map(c=>c.id));};
+  el("qrDeleteAll").onclick=()=>bulkDelete(allCodes.filter(c=>c.status==="unused").map(c=>c.id));
   el("qrToggle").addEventListener("click",()=>{content.hidden=!content.hidden;el("qrToggle").textContent=content.hidden?"Open":"Close";el("qrToggle").setAttribute("aria-expanded",String(!content.hidden));});
   document.querySelectorAll("[data-qr-tab]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.qrTab)));
   document.querySelectorAll("[data-qr-mode]").forEach(b=>b.addEventListener("click",()=>changeMode(b.dataset.qrMode)));
@@ -140,7 +156,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     try{const result=await call("generateQrBatch",pending);savePending(null);await downloadBatch(result.batchId);}catch(e){status(e.message,true);}finally{setBusy(false);}
   });
   el("qrPrint").addEventListener("click",async()=>{if(busy||!el("qrBatch").value)return;setBusy(true);try{await downloadBatch(el("qrBatch").value);}catch(e){status(e.message,true);}finally{setBusy(false);}});
-  function unsubscribe(){listeners.forEach(fn=>fn());listeners=[];rawCodes=[];claimLogs=[];rawTotals=[];allCodes=[];allBatches=[];totals=[];renderBatches();renderMonitor();}
+  function unsubscribe(){selected.clear();listeners.forEach(fn=>fn());listeners=[];rawCodes=[];claimLogs=[];rawTotals=[];allCodes=[];allBatches=[];totals=[];renderBatches();renderMonitor();}
   let currentUser=null;
   const copyUid=el("qrCopyUid"),checkAccess=el("qrCheckAccess");
   copyUid.addEventListener("click",async()=>{

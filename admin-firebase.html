@@ -817,12 +817,12 @@
             </div>
             <div class="qr-filter">
               <input id="qrSearch" type="search" placeholder="Name, ID, batch or serial" aria-label="Search QR codes">
-              <select id="qrFilterStatus" aria-label="Redemption status"><option value="">All statuses</option><option value="unused">Unused</option><option value="redeemed">Redeemed</option><option value="disabled">Disabled</option></select>
+              <select id="qrFilterStatus" aria-label="Redemption status"><option value="">Active chits</option><option value="unused">Unused</option><option value="redeemed">Redeemed</option><option value="disabled">Disabled</option></select>
               <select id="qrFilterPoints" aria-label="Point category"><option value="">All point values</option><option value="1">1 point</option><option value="2">2 points</option><option value="3">3 points</option></select>
               <select id="qrFilterBatch" aria-label="Filter batch"><option value="">All batches</option></select>
               <select id="qrFilterTerm" aria-label="Filter term"><option value="">All terms</option></select>
             </div>
-            <div class="qr-scroll"><table class="qr-table"><thead><tr><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
+            <div id="qrBulk" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0"><button type="button" id="qrSelectAll">Select all filtered</button><button type="button" id="qrClearSelection">Clear</button><button type="button" id="qrDeleteSelected">Delete selected</button><button type="button" id="qrDeleteBatch">Delete unused in batch</button><button type="button" id="qrDeleteAll">Delete all unused</button><span id="qrSelectedCount" aria-live="polite"></span></div><div class="qr-scroll"><table class="qr-table"><thead><tr><th>Select</th><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
             <div class="qr-page"><button id="qrPrev" type="button" class="qr-inline-button">Previous</button><span id="qrPageLabel"></span><button id="qrNext" type="button" class="qr-inline-button">Next</button></div>
           </div>
           <div class="qr-view" data-view="totals" hidden>

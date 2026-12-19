@@ -9,7 +9,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   const {collection,query,where,getDocs,getDoc,doc,onSnapshot,runTransaction,serverTimestamp}=fs;
   const api=window.RecitationQrApi.create({auth,db,fs});
   const call=(name,data)=>api[name](data);
-  const {printChits}=window.RecitationQrPrint;
+  const {printChits,pdfFilename}=window.RecitationQrPrint;
   let allBatches=[],allCodes=[],rawCodes=[],claimLogs=[],rawTotals=[],totals=[],listeners=[],mode="mixed",page=0,busy=false,session=0,adminUid=null;
   let pending=null;
   const selected=new Set(); let filteredUnused=[], deleting=false;
@@ -124,7 +124,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
       if(current.data().pdfIssuedAt)throw new Error("PDF already issued. Duplicate download blocked.");
       tx.update(ref,{pdfIssuedAt:serverTimestamp(),pdfIssuedBy:auth.currentUser.uid});
     });
-    pdf.save("recitation-chits-"+id.slice(0,12)+".pdf");
+    pdf.save(pdfFilename());
     status("PDF downloaded. Batch "+id.slice(0,10).toUpperCase()+" contains "+batch.total+" registered QR codes. Duplicate downloads are blocked."+ (pageUrl.startsWith("file:")?" Local test URL: this PDF works on this computer only. Use a public URL before generating a new batch.":""));
   }
   el("qrSelectAll").onclick=()=>{filteredUnused.forEach(id=>selected.add(id));renderMonitor();};

@@ -1,4 +1,4 @@
-const CACHE_NAME = "recitation-central-qr-chits-v11-five-point-chits";
+const CACHE_NAME = "recitation-central-qr-chits-v12-pdf-filename";
 const APP_SHELL = [
   "./",
   "./index.html",

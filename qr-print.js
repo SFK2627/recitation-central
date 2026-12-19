@@ -11,6 +11,10 @@ function redemptionUrl(code,pageUrl=location.href){
   url.hash="code="+encodeURIComponent(code);
   return url.href;
 }
+function pdfFilename(date=new Date()){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h12"}).formatToParts(date).map(({type,value})=>[type,value]));
+  return `ICT8_Recitation-Chits_${parts.year}-${parts.month}-${parts.day}_${parts.hour}-${parts.minute}-${parts.second}-${parts.dayPeriod}.pdf`;
+}
 function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF,qrFactory=window.qrcode,save=true}={}){
   if(typeof jsPDF!=="function"||typeof qrFactory!=="function")throw new Error("PDF/QR libraries did not load. Check internet and retry.");
   if(!batch||!Array.isArray(chits)||chits.length!==batch.total)throw new Error("Batch records are incomplete. Reload the batch before printing.");
@@ -54,9 +58,9 @@ function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF
   });
   const pages=doc.getNumberOfPages();
   for(let p=1;p<=pages;p++){doc.setPage(p);ink([110,120,135]);txt("RECITATION CENTRAL  |  "+batch.batchId.slice(0,12).toUpperCase()+"  |  "+p+" / "+pages,105,294,6.2,false,{align:"center"});}
-  if(save)doc.save("recitation-chits-"+batch.batchId.slice(0,12)+".pdf");
+  if(save)doc.save(pdfFilename());
   return doc;
 }
 
-window.RecitationQrPrint={redemptionUrl,printChits};
+window.RecitationQrPrint={redemptionUrl,printChits,pdfFilename};
 })();

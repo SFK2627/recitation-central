@@ -219,14 +219,14 @@
       <a class="card" href="admin-firebase.html">
         <div class="icon">+</div>
         <h2>Admin</h2>
-        <p>Add, edit, filter, and sort students directly from your student records.</p>
+        <p>Manage students, recitation points, QR chits, and redemptions.</p>
         <strong>Open Admin</strong>
       </a>
     </section>
 
-    <div class="note">
-      Keep the old Google Sheets version as backup while testing this version.
-    </div>
   </main>
+  <script>
+    if ("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js",{updateViaCache:"none"}).catch(()=>{}));
+  </script>
 </body>
 </html>

@@ -723,6 +723,10 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="qr-admin.css">
+  <link rel="stylesheet" href="admin-compact.css">
+  <script defer src="vendor/jspdf.umd.min.js"></script>
+  <script defer src="vendor/qrcode.js"></script>
 </head>
 <body>
   <main>
@@ -758,12 +762,84 @@
     <div id="result" class="result"></div>
 
     <section id="adminPanel" class="panel" hidden>
-      <section class="panel term-settings-panel" aria-labelledby="termSettingsTitle">
-        <div class="panel-title">
-          <span id="termSettingsTitle">Academic Term Calendar</span>
-          <span id="activeTermBadge" class="active-term-badge">Loading calendar...</span>
+      <section id="qrAdmin" class="qr-panel" hidden>
+        <header class="qr-head">
+          <div><h2>QR Chits</h2></div>
+          <button id="qrToggle" type="button" aria-expanded="false">Open</button>
+        </header>
+        <div id="qrContent" class="qr-content" hidden>
+          <div id="qrTabs" class="qr-tabs" role="tablist" aria-label="QR chit management">
+            <button type="button" role="tab" data-qr-tab="generate" aria-selected="true">Generate &amp; Print</button>
+            <button type="button" role="tab" data-qr-tab="monitor" aria-selected="false">Redemption Monitoring</button>
+            <button type="button" role="tab" data-qr-tab="totals" aria-selected="false">Student QR Totals</button>
+          </div>
+          <div id="qrStatus" class="qr-status" role="status" aria-live="polite"></div>
+          <div id="qrSetup" class="qr-status" hidden>
+            <details><summary>QR access setup</summary>
+            <p>In Firebase Console → Authentication → Users, identify your Teacher UID. In Firestore Data create collection <b>recitationAdmins</b>, document ID equal to this UID, field <b>enabled</b> (Boolean) = true. Publish FIREBASE_RULES.txt in Firestore Rules, then click Check access.</p>
+            <label for="qrUid">Your Teacher UID</label>
+            <input id="qrUid" readonly type="text">
+            <button id="qrCopyUid" class="qr-inline-button" type="button">Copy UID</button>
+            <button id="qrCheckAccess" class="qr-inline-button" type="button">Check access</button></details>
+          </div>
+          <div class="qr-view" data-view="generate">
+            <details class="qr-advanced"><summary>Redemption link settings</summary><label for="qrPublicUrl">Redemption page URL</label>
+            <input id="qrPublicUrl" type="text" placeholder="https://your-website/redeem.html" spellcheck="false">
+            <p class="qr-preview-note">Local HTML works for testing. Use your public HTTPS redeem.html URL before distributing printed chits to students' phones. You can reprint the same batch with a new URL.</p></details>
+            <h3 class="qr-subtitle">Generate new chits</h3>
+            <div class="qr-modes" aria-label="Point categories">
+              <button type="button" data-qr-mode="1" aria-pressed="false">1 Point</button>
+              <button type="button" data-qr-mode="2" aria-pressed="false">2 Points</button>
+              <button type="button" data-qr-mode="3" aria-pressed="false">3 Points</button>
+              <button type="button" data-qr-mode="mixed" aria-pressed="true">Mixed chits</button>
+            </div>
+            <div class="qr-grid">
+              <label class="qr-quantity" data-points="1"><span>1 POINT</span><input id="qrQty1" type="number" min="0" max="400" step="1" value="20" inputmode="numeric"></label>
+              <label class="qr-quantity" data-points="2"><span>2 POINTS</span><input id="qrQty2" type="number" min="0" max="400" step="1" value="15" inputmode="numeric"></label>
+              <label class="qr-quantity" data-points="3"><span>3 POINTS</span><input id="qrQty3" type="number" min="0" max="400" step="1" value="10" inputmode="numeric"></label>
+            </div>
+            <p id="qrQuantitySummary" class="qr-summary"></p>
+            <button id="qrGenerate" class="qr-primary" type="button">GENERATE PRINTABLE PDF</button>
+            <button id="qrRecover" class="qr-inline-button" type="button" style="margin-top:8px">Recover pending batch</button>
+            <h3 class="qr-subtitle">Previous batches</h3>
+            <div class="qr-batchline">
+              <select id="qrBatch" class="qr-batch-select" aria-label="Previously generated batch"><option value="">Select a batch</option></select>
+              <button id="qrPrint" class="qr-inline-button" disabled type="button">Reprint PDF</button>
+            </div>
+            <p class="qr-preview-note">Each PDF contains the actual registered codes. Reprinting preserves the original chits and point values, including redeemed or disabled codes.</p>
+          </div>
+          <div class="qr-view" data-view="monitor" hidden>
+            <div class="qr-kpis">
+              <div class="qr-kpi"><strong id="qrKpigenerated">0</strong><span>Generated</span></div>
+              <div class="qr-kpi"><strong id="qrKpiredeemed">0</strong><span>Redeemed</span></div>
+              <div class="qr-kpi"><strong id="qrKpiunused">0</strong><span>Unused</span></div>
+              <div class="qr-kpi"><strong id="qrKpidisabled">0</strong><span>Disabled</span></div>
+            </div>
+            <div class="qr-filter">
+              <input id="qrSearch" type="search" placeholder="Name, ID, batch or serial" aria-label="Search QR codes">
+              <select id="qrFilterStatus" aria-label="Redemption status"><option value="">All statuses</option><option value="unused">Unused</option><option value="redeemed">Redeemed</option><option value="disabled">Disabled</option></select>
+              <select id="qrFilterPoints" aria-label="Point category"><option value="">All point values</option><option value="1">1 point</option><option value="2">2 points</option><option value="3">3 points</option></select>
+              <select id="qrFilterBatch" aria-label="Filter batch"><option value="">All batches</option></select>
+              <select id="qrFilterTerm" aria-label="Filter term"><option value="">All terms</option></select>
+            </div>
+            <div class="qr-scroll"><table class="qr-table"><thead><tr><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
+            <div class="qr-page"><button id="qrPrev" type="button" class="qr-inline-button">Previous</button><span id="qrPageLabel"></span><button id="qrNext" type="button" class="qr-inline-button">Next</button></div>
+          </div>
+          <div class="qr-view" data-view="totals" hidden>
+            <div class="qr-filter" style="grid-template-columns:1fr 1fr">
+              <input id="qrTotalsSearch" type="search" placeholder="Search student or section" aria-label="Search student QR totals">
+              <select id="qrTotalsTerm" aria-label="Filter student totals by term"><option value="">All terms</option></select>
+            </div>
+            <div class="qr-scroll"><table class="qr-table" style="min-width:550px"><thead><tr><th>Student</th><th>Student ID</th><th>Section</th><th>School year</th><th>Term</th><th>QR points earned</th></tr></thead><tbody id="qrTotalsRows"></tbody></table></div>
+          </div>
         </div>
-        <p class="term-settings-help">Set the official start date of each term. Once saved, the Admin, QR Scanner, Watch Scanner, and Firebase Leaderboard will use the same dates automatically.</p>
+      </section>
+
+      <details class="panel term-settings-panel" aria-labelledby="termSettingsTitle">
+        <summary class="panel-title">
+          <span id="termSettingsTitle">Term settings</span>
+          <span id="activeTermBadge" class="active-term-badge">Loading calendar...</span>
+        </summary>
         <div class="term-settings-grid">
           <div>
             <label for="term1StartInput">Term 1 Start</label>
@@ -782,7 +858,7 @@
           <button id="saveTermCalendarButton" type="button">Save Term Dates</button>
           <div id="termSettingsStatus" class="term-settings-status" role="status" aria-live="polite"></div>
         </div>
-      </section>
+      </details>
 
       <div class="panel-title">
         <span>Students</span>
@@ -790,6 +866,7 @@
       </div>
 
       <div class="filter-row">
+        <div><label for="searchInput">Search</label><input id="searchInput" type="search" placeholder="Name or ID"></div>
         <div>
           <label for="sectionFilter">Section</label>
           <select id="sectionFilter">
@@ -815,15 +892,12 @@
             <option value="allTime">All Time</option>
           </select>
         </div>
-        <button id="refreshButton" class="secondary" type="button">Reconnect</button>
-        <button id="exportButton" class="secondary" type="button">Export Totals XLSX</button>
+        <button id="refreshButton" class="secondary" type="button">Refresh</button>
+        <button id="exportButton" class="secondary" type="button">Export totals</button>
         <button id="exportLogsButton" class="secondary" type="button">Export Logs</button>
       </div>
 
-      <div style="margin-top: 10px;">
-        <label for="searchInput">Search</label>
-        <input id="searchInput" type="search" placeholder="Search student name or ID">
-      </div>
+
 
       <div id="summary" class="summary"></div>
       <div id="studentList" class="student-list"></div>
@@ -893,11 +967,25 @@
     </div>
   </div>
 
+  <script src="term-utils.js"></script>
+  <script src="qr-print.js"></script>
+  <script src="qr-firestore.js"></script>
+  <script src="qr-admin.js"></script>
+  <script>
+    window.setTimeout(function(){
+      if(!window.recitationAdminReady){
+        var box=document.getElementById("result");
+        box.style.display="block";box.style.color="#991b1b";
+        box.textContent="Firebase could not initialize. Check internet access and reload this page. The local files must be extracted together.";
+      }
+    },15000);
+  </script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
       getAuth,
       onAuthStateChanged,
+      onIdTokenChanged,
       signInWithEmailAndPassword,
       signOut
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -906,15 +994,21 @@
       deleteDoc,
       doc,
       getDocs,
+      getDoc,
+      getDocFromServer,
+      where,
+      increment,
       getFirestore,
       onSnapshot,
       orderBy,
       query,
       serverTimestamp,
       setDoc,
-      writeBatch
+      writeBatch,
+      runTransaction
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+    const {activeTerm, termField:yearTermField, termPoints:yearTermPoints, validCalendar, dateKey}=window.RecitationTerm;
     const firebaseConfig = {
       apiKey: "AIzaSyBbY8IScU02QfS9Xda175wIJ2dUjrJTIo4",
       authDomain: "recitation-central.firebaseapp.com",
@@ -928,6 +1022,15 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+    try {
+      window.mountRecitationQrAdmin({auth,db,onIdTokenChanged,fs:{collection,doc,getDocs,getDoc,getDocFromServer,query,where,onSnapshot,serverTimestamp,increment,runTransaction}});
+    } catch(error) {
+      console.error("QR controls could not initialize",error);
+      const panel=document.getElementById("qrAdmin");
+      panel.hidden=false;document.getElementById("qrContent").hidden=false;
+      document.getElementById("qrStatus").textContent="QR controls could not initialize. The regular Admin remains available.";
+    }
+    window.recitationAdminReady=true;
 
     const authPanel = document.getElementById("authPanel");
     const teacherEmail = document.getElementById("teacherEmail");
@@ -1062,10 +1165,7 @@
     }
 
     function isValidTermCalendar(calendar) {
-      const t1 = normalizeDateKey(calendar && calendar.term1Start);
-      const t2 = normalizeDateKey(calendar && calendar.term2Start);
-      const t3 = normalizeDateKey(calendar && calendar.term3Start);
-      return Boolean(t1 && t2 && t3 && t1 < t2 && t2 < t3);
+      return validCalendar(calendar);
     }
 
     function normalizeTermCalendar(data) {
@@ -1093,10 +1193,7 @@
     }
 
     function dateKeyFromDate(date) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
+      return dateKey(date);
     }
 
     function nextSchoolYearStartKey() {
@@ -1111,23 +1208,7 @@
     }
 
     function getTermInfo(date = new Date()) {
-      const key = dateKeyFromDate(date);
-      const schoolYear = configuredSchoolYear();
-      const nextTerm1Start = nextSchoolYearStartKey();
-
-      if (key >= termCalendar.term1Start && key < termCalendar.term2Start) {
-        return { id: "term1", name: "Term 1", schoolYear };
-      }
-
-      if (key >= termCalendar.term2Start && key < termCalendar.term3Start) {
-        return { id: "term2", name: "Term 2", schoolYear };
-      }
-
-      if (key >= termCalendar.term3Start && key < nextTerm1Start) {
-        return { id: "term3", name: "Term 3", schoolYear };
-      }
-
-      return { id: "outOfTerm", name: "Outside Term", schoolYear };
+      return activeTerm(termCalendar, date);
     }
 
     function setTermSettingsStatus(message, type = "") {
@@ -1214,21 +1295,7 @@
     }
 
     function pointsFor(student) {
-      const termId = selectedTermId();
-      if (termId === "allTime") return Number(student.totalPoints) || 0;
-
-      const termTotals = student.termTotals || {};
-      const explicitTermPoints = Number(termTotals[termId]) || 0;
-      const assignedTermPoints = ["term1", "term2", "term3", "outOfTerm"].reduce((total, key) => {
-        return total + (Number(termTotals[key]) || 0);
-      }, 0);
-      const legacyUnassignedPoints = Math.max(0, (Number(student.totalPoints) || 0) - assignedTermPoints);
-
-      if (termId === "term1") {
-        return explicitTermPoints + legacyUnassignedPoints;
-      }
-
-      return explicitTermPoints;
+      return yearTermPoints(student, {id:selectedTermId(), schoolYear:getTermInfo().schoolYear});
     }
 
     function effectiveEditTerm() {
@@ -1255,21 +1322,7 @@
     }
 
     function editableTermPointsFor(student, termId) {
-      if (!student) return 0;
-      if (termId === "allTime") return Number(student.totalPoints) || 0;
-
-      const termTotals = student.termTotals || {};
-      const explicitTermPoints = Number(termTotals[termId]) || 0;
-
-      if (termId === "term1") {
-        const assignedTermPoints = ["term1", "term2", "term3", "outOfTerm"].reduce((total, key) => {
-          return total + (Number(termTotals[key]) || 0);
-        }, 0);
-        const legacyUnassignedPoints = Math.max(0, (Number(student.totalPoints) || 0) - assignedTermPoints);
-        return explicitTermPoints + legacyUnassignedPoints;
-      }
-
-      return explicitTermPoints;
+      return yearTermPoints(student, {id:termId, schoolYear:getTermInfo().schoolYear});
     }
 
     function formatPoints(value) {
@@ -1347,6 +1400,7 @@
         gender: normalizeGender(data.gender || data.sex || data.genderIdentity),
         totalPoints: Number(data.totalPoints) || 0,
         termTotals: data.termTotals || {},
+        termTotalsByYear: data.termTotalsByYear || {},
         latestPoints: Number(data.latestPoints) || 0,
         latestRecitationMillis: latest.millis,
         latestRecitationText: latest.text
@@ -1449,9 +1503,7 @@
         points.className = "points";
 
         name.textContent = student.fullName;
-        meta.textContent = student.studentId + " | " + student.section +
-          (student.gender ? " | " + student.gender : "") +
-          (student.latestRecitationText ? "\nLatest: " + student.latestRecitationText : "");
+        meta.textContent = student.studentId + " · " + student.section;
         points.textContent = pointsFor(student) + " pts";
 
         details.appendChild(name);
@@ -1662,12 +1714,14 @@
           };
         }
 
-        await setDoc(doc(db, "students", studentId), studentPayload, { merge: true });
-
-        await setDoc(doc(db, "sections", normalizeSectionId(section)), {
-          name: section,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
+        const ref = doc(db, "students", studentId);
+        await runTransaction(db, async transaction => {
+          const existing = await transaction.get(ref);
+          if (mode === "add" && existing.exists()) throw new Error("Student ID already exists. Open the existing record to edit it.");
+          if (mode !== "add" && !existing.exists()) throw new Error("The student record no longer exists.");
+          transaction.set(ref, studentPayload, { merge:true });
+          transaction.set(doc(db, "sections", normalizeSectionId(section)), {name:section,updatedAt:serverTimestamp()}, {merge:true});
+        });
 
         closeModal();
         showResult("success", (mode === "add" ? "Added: " : "Updated: ") + fullName);
@@ -1730,50 +1784,26 @@
       try {
         const studentRef = doc(db, "students", studentId);
         const logRef = doc(collection(db, "recitationLogs"));
-        const termField = "termTotals." + term.id;
-        const batch = writeBatch(db);
-
-        batch.update(studentRef, {
-          fullName,
-          section,
-          gender,
-          totalPoints: newAllTimeTotal,
-          [termField]: newTermTotal,
-          latestAt: serverTimestamp(),
-          latestPoints: pointChange,
-          latestTermId: term.id,
-          latestTermName: term.name,
-          updatedAt: serverTimestamp()
+        const termField = yearTermField(term);
+        await runTransaction(db, async transaction => {
+          const snap = await transaction.get(studentRef);
+          if (!snap.exists()) throw new Error("Student no longer exists.");
+          const live = snap.data();
+          const nextTerm = yearTermPoints(live, term) + pointChange;
+          const nextTotal = (Number(live.totalPoints) || 0) + pointChange;
+          if (nextTerm < 0 || nextTotal < 0) throw new Error("The student's points changed. Refresh and try again.");
+          transaction.update(studentRef, {
+            totalPoints:nextTotal, [termField]:nextTerm,
+            latestAt:serverTimestamp(), latestPoints:pointChange,
+            latestTermId:term.id, latestTermName:term.name, updatedAt:serverTimestamp()
+          });
+          transaction.set(logRef, {
+            studentId,fullName:live.fullName || fullName,section:live.section || section,points:pointChange,
+            activity:"Admin point edit",termId:term.id,termName:term.name,schoolYear:term.schoolYear,
+            adminAdjustment:true,adjustedBy:auth.currentUser.email || "",createdAt:serverTimestamp()
+          });
         });
-
-        batch.set(logRef, {
-          studentId,
-          fullName,
-          section,
-          points: pointChange,
-          activity: "Admin point edit",
-          termId: term.id,
-          termName: term.name,
-          schoolYear: term.schoolYear,
-          adminAdjustment: true,
-          adjustedBy: auth.currentUser.email || "",
-          createdAt: serverTimestamp()
-        });
-
-        await batch.commit();
         pointsAdjustInput.value = "";
-        selectedStudent = {
-          ...selectedStudent,
-          fullName,
-          section,
-          gender,
-          totalPoints: newAllTimeTotal,
-          termTotals: {
-            ...(selectedStudent.termTotals || {}),
-            [term.id]: newTermTotal
-          },
-          latestPoints: pointChange
-        };
         refreshPointsEditor();
         showResult("success", "Points updated: " + fullName + " " + (pointChange > 0 ? "+" : "") + pointChange + " | " + term.name);
       } catch (error) {

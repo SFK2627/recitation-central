@@ -1,29 +1,181 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
+    function staff() {
+      return request.auth != null &&
+        (request.auth.token.get('recitationAdmin', false) == true ||
+         (exists(/databases/$(database)/documents/recitationAdmins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/recitationAdmins/$(request.auth.uid)).data.get('enabled', false) == true));
     }
-
+    function tokenOk(code) { return code is string && code.matches('[A-Za-z0-9_-]{43}'); }
+    function pointsOk(points) { return points is int && points in [1,2,3]; }
+    function qrPath(code) { return /databases/$(database)/documents/qrChits/$(code); }
+    function logPath(code) { return /databases/$(database)/documents/recitationLogs/$('qr_' + code); }
+    function studentPath(id) { return /databases/$(database)/documents/students/$(id); }
+    function ledgerId(id, year, term) { return id + '|' + year + '|' + term; }
+    function ledgerPath(id, year, term) { return /databases/$(database)/documents/qrStudentTotals/$(ledgerId(id,year,term)); }
+    function calendar() {
+      let path = /databases/$(database)/documents/settings/termCalendar;
+      return exists(path) ? get(path).data :
+        {'term1Start':'2026-06-01','term2Start':'2026-09-07','term3Start':'2027-01-04'};
+    }
+    function dateFromKey(key) {
+      let p = key.split('-');
+      return timestamp.date(int(p[0]),int(p[1]),int(p[2]));
+    }
+    function nextStart(key) {
+      let p = key.split('-');
+      let y = int(p[0])+1;
+      let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+      return p[1]=='02' && p[2]=='29' && !leap ? timestamp.date(y,3,1) : timestamp.date(y,int(p[1]),int(p[2]));
+    }
+    function validTerm(log) {
+      let c = calendar();
+      let t1 = dateFromKey(c.term1Start);
+      let t2 = dateFromKey(c.term2Start);
+      let t3 = dateFromKey(c.term3Start);
+      let end = nextStart(c.term1Start);
+      let now = request.time + duration.value(8,'h');
+      let y = int(c.term1Start.split('-')[0]);
+      let active = now<t1 || now>=end ? 'outOfTerm' : now<t2 ? 'term1' : now<t3 ? 'term2' : 'term3';
+      let name = active=='term1' ? 'Term 1' : active=='term2' ? 'Term 2' : 'Term 3';
+      return t1<t2 && t2<t3 && t3<end && active!='outOfTerm' &&
+        log.termId==active && log.termName==name && log.schoolYear==string(y)+'-'+string(y+1);
+    }
+    function termDelta(before,after,log) {
+      let oldTerms = before.get('termTotals',{});
+      let newTerms = after.get('termTotals',{});
+      let oldYears = before.get('termTotalsByYear',{});
+      let newYears = after.get('termTotalsByYear',{});
+      let y = log.schoolYear;
+      let t = log.termId;
+      let oldY = oldYears.get(y,{});
+      let newY = newYears.get(y,{});
+      return y=='2026-2027'
+        ? newYears==oldYears && newTerms.diff(oldTerms).affectedKeys().hasOnly([t]) &&
+          newTerms[t]==oldTerms.get(t,0)+log.points
+        : newTerms==oldTerms && newYears.diff(oldYears).affectedKeys().hasOnly([y]) &&
+          newY.diff(oldY).affectedKeys().hasOnly([t]) && newY[t]==oldY.get(t,0)+log.points;
+    }
+    function validStudentAward(id,before,after) {
+      let code=after.lastQrChit;
+      let log=getAfter(logPath(code)).data;
+      return tokenOk(code) && !exists(logPath(code)) &&
+        log.qrChitId==code && log.studentId==id && pointsOk(log.points) &&
+        log.createdAt==request.time &&
+        after.diff(before).affectedKeys().hasOnly(['totalPoints','termTotals','termTotalsByYear','latestAt','latestPoints','latestTermId','latestTermName','updatedAt','lastQrChit']) &&
+        after.totalPoints==before.get('totalPoints',0)+log.points &&
+        after.latestPoints==log.points && after.latestAt==request.time &&
+        after.updatedAt==request.time && after.latestTermId==log.termId && after.latestTermName==log.termName &&
+        termDelta(before,after,log);
+    }
+    function validChitClaim(code,before,after) {
+      let log=getAfter(logPath(code)).data;
+      return tokenOk(code) && before.status=='unused' && pointsOk(before.points) &&
+        after.status=='redeemed' && after.redeemedAt==request.time &&
+        after.diff(before).affectedKeys().hasOnly(['status','redeemedAt']) &&
+        !exists(logPath(code)) && log.qrChitId==code && log.points==before.points &&
+        log.createdAt==request.time;
+    }
+    function validLedgerWrite(id,before,after) {
+      let log=getAfter(logPath(after.lastQrChit)).data;
+      return tokenOk(after.lastQrChit) && !exists(logPath(after.lastQrChit)) &&
+        id==ledgerId(log.studentId,log.schoolYear,log.termId) &&
+        log.qrChitId==after.lastQrChit && log.createdAt==request.time &&
+        pointsOk(log.points) &&
+        after.keys().hasOnly(['studentId','schoolYear','termId','termName','points','lastQrChit','updatedAt']) &&
+        after.studentId==log.studentId && after.schoolYear==log.schoolYear &&
+        after.termId==log.termId && after.termName==log.termName &&
+        after.updatedAt==request.time && after.points==before.get('points',0)+log.points;
+    }
+    function validQrLog(logId,d) {
+      let code=d.qrChitId;
+      let oldQr=get(qrPath(code)).data;
+      let newQr=getAfter(qrPath(code)).data;
+      let oldStudent=get(studentPath(d.studentId)).data;
+      let newStudent=getAfter(studentPath(d.studentId)).data;
+      let ledger=getAfter(ledgerPath(d.studentId,d.schoolYear,d.termId)).data;
+      return tokenOk(code) && logId=='qr_'+code && pointsOk(d.points) &&
+        d.keys().hasOnly(['studentId','fullName','section','points','activity','termId','termName','schoolYear','qrChitId','batchId','createdAt','source']) &&
+        d.activity=='QR Chit Redemption' && d.source=='qr-chit' && d.createdAt==request.time &&
+        oldQr.status=='unused' && oldQr.points==d.points && oldQr.batchId==d.batchId &&
+        newQr.status=='redeemed' && newQr.redeemedAt==request.time &&
+        oldStudent.fullName==d.fullName && oldStudent.get('section','')==d.section &&
+        newStudent.lastQrChit==code && newStudent.latestAt==request.time &&
+        newStudent.totalPoints==oldStudent.get('totalPoints',0)+d.points &&
+        ledger.lastQrChit==code && ledger.updatedAt==request.time &&
+        validTerm(d);
+    }
+    function validNewBatch(id,d) {
+      return tokenOk(id) && d.keys().hasOnly(['batchId','quantities','total','createdAt','createdBy']) &&
+        d.batchId==id && d.createdBy==request.auth.uid && d.createdAt==request.time &&
+        d.quantities.keys().hasOnly(['1','2','3']) &&
+        d.quantities['1'] is int && d.quantities['2'] is int && d.quantities['3'] is int &&
+        d.quantities['1']>=0 && d.quantities['2']>=0 && d.quantities['3']>=0 &&
+        d.total==d.quantities['1']+d.quantities['2']+d.quantities['3'] && d.total>=1 && d.total<=400;
+    }
+    function validNewChit(code,d) {
+      let batch = getAfter(/databases/$(database)/documents/qrBatches/$(d.batchId)).data;
+      return batch.createdAt==request.time && batch.createdBy==request.auth.uid && d.serial<=batch.total && tokenOk(code) && tokenOk(d.batchId) && pointsOk(d.points) &&
+        d.keys().hasOnly(['batchId','serial','points','status','createdAt','createdBy']) &&
+        d.serial is int && d.serial>=1 && d.serial<=400 &&
+        d.status=='unused' && d.createdBy==request.auth.uid && d.createdAt==request.time;
+    }
+    function validDisable(before,after) {
+      return before.status=='unused' && after.status=='disabled' &&
+        after.diff(before).affectedKeys().hasOnly(['status','disabledAt','disabledBy']) &&
+        after.disabledAt==request.time && after.disabledBy==request.auth.uid;
+    }
+    // Set enabled=true using Firebase Console for each trusted existing teacher UID.
+    // Browser clients cannot authorize themselves. Older custom claims also work.
+    match /recitationAdmins/{uid} {
+      allow get: if request.auth != null && request.auth.uid==uid;
+      allow list, write: if false;
+    }
     match /students/{studentId} {
       allow read: if true;
-      allow create, update, delete: if signedIn();
+      allow create, delete: if staff();
+      allow update: if staff() || validStudentAward(studentId,resource.data,request.resource.data);
     }
-
     match /sections/{sectionId} {
       allow read: if true;
-      allow create, update, delete: if signedIn();
+      allow create, update, delete: if staff();
     }
-
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update: if staff();
+      allow delete: if false;
+    }
     match /recitationLogs/{logId} {
-      allow read: if signedIn();
-      allow create: if signedIn();
+      allow read: if staff();
+      allow create: if (logId.matches('qr_.*') && validQrLog(logId,request.resource.data)) ||
+        (staff() && !logId.matches('qr_.*') && !request.resource.data.keys().hasAny(['qrChitId','batchId']) &&
+         request.resource.data.get('source','')!='qr-chit');
       allow update, delete: if false;
     }
-
-    match /{document=**} {
-      allow read, write: if false;
+    match /qrBatches/{batchId} {
+      allow read: if staff();
+      allow create: if staff() && validNewBatch(batchId,request.resource.data);
+      allow update, delete: if false;
     }
+    match /qrChits/{code} {
+      // Only high-entropy known codes can be inspected, not the collection.
+      // Redemption identity is in the private recitation log, not this document.
+      allow get: if staff() || (tokenOk(code) && (resource == null || !resource.data.keys().hasAny(['studentId','fullName','section'])));
+      allow list: if staff();
+      allow create: if staff() && validNewChit(code,request.resource.data);
+      allow update: if (staff() && validDisable(resource.data,request.resource.data)) ||
+        (request.resource.data.status=='redeemed' && validChitClaim(code,resource.data,request.resource.data));
+      allow delete: if false;
+    }
+    match /qrStudentTotals/{id} {
+      // A known ID can read a points-only ledger to complete a transaction.
+      allow get: if staff() || resource == null || !resource.data.keys().hasAny(['fullName','section']);
+      allow list: if staff();
+      allow create: if validLedgerWrite(id,{},request.resource.data);
+      allow update: if validLedgerWrite(id,resource.data,request.resource.data);
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
   }
 }

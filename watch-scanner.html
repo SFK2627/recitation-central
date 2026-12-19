@@ -466,6 +466,7 @@
     </footer>
   </main>
 
+  <script src="term-utils.js"></script>
   <script type="module">
     window.addEventListener("scroll", () => window.scrollTo(0, 0), { passive: true });
     document.addEventListener("touchmove", (event) => event.preventDefault(), { passive: false });
@@ -489,6 +490,7 @@
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+    const {activeTerm, termField:yearTermField, termPoints:yearTermPoints, validCalendar, dateKey}=window.RecitationTerm;
     const firebaseConfig = {
       apiKey: "AIzaSyBbY8IScU02QfS9Xda175wIJ2dUjrJTIo4",
       authDomain: "recitation-central.firebaseapp.com",
@@ -575,10 +577,7 @@
     }
 
     function isValidTermCalendar(calendar) {
-      const t1 = normalizeDateKey(calendar && calendar.term1Start);
-      const t2 = normalizeDateKey(calendar && calendar.term2Start);
-      const t3 = normalizeDateKey(calendar && calendar.term3Start);
-      return Boolean(t1 && t2 && t3 && t1 < t2 && t2 < t3);
+      return validCalendar(calendar);
     }
 
     function normalizeTermCalendar(data) {
@@ -606,10 +605,7 @@
     }
 
     function dateKeyFromDate(date) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
+      return dateKey(date);
     }
 
     function nextSchoolYearStartKey() {
@@ -624,23 +620,7 @@
     }
 
     function getTermInfo(date = new Date()) {
-      const key = dateKeyFromDate(date);
-      const schoolYear = configuredSchoolYear();
-      const nextTerm1Start = nextSchoolYearStartKey();
-
-      if (key >= termCalendar.term1Start && key < termCalendar.term2Start) {
-        return { id: "term1", name: "Term 1", schoolYear };
-      }
-
-      if (key >= termCalendar.term2Start && key < termCalendar.term3Start) {
-        return { id: "term2", name: "Term 2", schoolYear };
-      }
-
-      if (key >= termCalendar.term3Start && key < nextTerm1Start) {
-        return { id: "term3", name: "Term 3", schoolYear };
-      }
-
-      return { id: "outOfTerm", name: "Outside Term", schoolYear };
+      return activeTerm(termCalendar, date);
     }
 
     function subscribeTermCalendar() {
@@ -861,7 +841,7 @@
     async function writeScan(studentId, points, activity, term, extraLog = {}) {
       const studentRef = doc(db, "students", studentId);
       const logRef = doc(collection(db, "recitationLogs"));
-      const termField = "termTotals." + term.id;
+      const termField = yearTermField(term);
       let result = null;
 
       await runTransaction(db, async (transaction) => {

@@ -950,6 +950,7 @@
 
   </main>
 
+  <script src="term-utils.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
@@ -971,6 +972,7 @@
       writeBatch
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
+    const {activeTerm, termField:yearTermField, termPoints:yearTermPoints, validCalendar, dateKey}=window.RecitationTerm;
     const firebaseConfig = {
       apiKey: "AIzaSyBbY8IScU02QfS9Xda175wIJ2dUjrJTIo4",
       authDomain: "recitation-central.firebaseapp.com",
@@ -1100,10 +1102,7 @@
     }
 
     function isValidTermCalendar(calendar) {
-      const t1 = normalizeDateKey(calendar && calendar.term1Start);
-      const t2 = normalizeDateKey(calendar && calendar.term2Start);
-      const t3 = normalizeDateKey(calendar && calendar.term3Start);
-      return Boolean(t1 && t2 && t3 && t1 < t2 && t2 < t3);
+      return validCalendar(calendar);
     }
 
     function normalizeTermCalendar(data) {
@@ -1131,10 +1130,7 @@
     }
 
     function dateKeyFromDate(date) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
+      return dateKey(date);
     }
 
     function nextSchoolYearStartKey() {
@@ -1149,23 +1145,7 @@
     }
 
     function getTermInfo(date = new Date()) {
-      const key = dateKeyFromDate(date);
-      const schoolYear = configuredSchoolYear();
-      const nextTerm1Start = nextSchoolYearStartKey();
-
-      if (key >= termCalendar.term1Start && key < termCalendar.term2Start) {
-        return { id: "term1", name: "Term 1", schoolYear };
-      }
-
-      if (key >= termCalendar.term2Start && key < termCalendar.term3Start) {
-        return { id: "term2", name: "Term 2", schoolYear };
-      }
-
-      if (key >= termCalendar.term3Start && key < nextTerm1Start) {
-        return { id: "term3", name: "Term 3", schoolYear };
-      }
-
-      return { id: "outOfTerm", name: "Outside Term", schoolYear };
+      return activeTerm(termCalendar, date);
     }
 
     function subscribeTermCalendar() {
@@ -1323,19 +1303,7 @@
     }
 
     function editableBulkTermPoints(student, termId) {
-      if (!student) return 0;
-      const termTotals = student.termTotals || {};
-      const explicitTermPoints = Number(termTotals[termId]) || 0;
-
-      if (termId === "term1") {
-        const assignedTermPoints = ["term1", "term2", "term3", "outOfTerm"].reduce((total, key) => {
-          return total + (Number(termTotals[key]) || 0);
-        }, 0);
-        const legacyUnassignedPoints = Math.max(0, (Number(student.totalPoints) || 0) - assignedTermPoints);
-        return explicitTermPoints + legacyUnassignedPoints;
-      }
-
-      return explicitTermPoints;
+      return yearTermPoints(student, {id:termId, schoolYear:getTermInfo().schoolYear});
     }
 
     function updateBulkCount() {
@@ -1435,7 +1403,8 @@
           section: data.section || "",
           gender: data.gender || data.sex || "",
           totalPoints: Number(data.totalPoints) || 0,
-          termTotals: data.termTotals || {}
+          termTotals: data.termTotals || {},
+              termTotalsByYear: data.termTotalsByYear || {}
         };
       }).sort(sortStudentsBySectionName);
 
@@ -1494,7 +1463,7 @@
       const action = bulkAction.value === "deduct" ? "deduct" : "add";
       const pointChange = action === "deduct" ? -pointAmount : pointAmount;
       const term = getTermInfo();
-      const termField = "termTotals." + term.id;
+      const termField = yearTermField(term);
       const activity = action === "deduct" ? "Bulk Point Deduction" : getDefaultActivityName() + " - Bulk";
 
       if (!selectedIds.length) {
@@ -1526,7 +1495,8 @@
               section: data.section || "",
               gender: data.gender || data.sex || "",
               totalPoints: Number(data.totalPoints) || 0,
-              termTotals: data.termTotals || {}
+              termTotals: data.termTotals || {},
+              termTotalsByYear: data.termTotalsByYear || {}
             }];
           }));
 
@@ -1569,56 +1539,35 @@
 
         bulkStatus.textContent = action === "deduct" ? "Applying bulk deduction..." : "Recording bulk points...";
         const chunkSize = 200;
-
-        for (let start = 0; start < selectedStudents.length; start += chunkSize) {
-          const chunk = selectedStudents.slice(start, start + chunkSize);
-          const batch = writeBatch(db);
-
-          chunk.forEach((student) => {
-            const studentRef = doc(db, "students", student.id);
-            const logRef = doc(collection(db, "recitationLogs"));
-
-            if (action === "deduct") {
-              const currentTermTotal = editableBulkTermPoints(student, term.id);
-              const currentAllTimeTotal = Number(student.totalPoints) || 0;
-              batch.update(studentRef, {
-                totalPoints: currentAllTimeTotal - pointAmount,
-                [termField]: currentTermTotal - pointAmount,
-                latestAt: serverTimestamp(),
-                latestPoints: pointChange,
-                latestTermId: term.id,
-                latestTermName: term.name,
-                updatedAt: serverTimestamp()
+        let committed = 0;
+        try {
+          for (let start = 0; start < selectedStudents.length; start += chunkSize) {
+            const chunk = selectedStudents.slice(start, start + chunkSize);
+            const entries = chunk.map(student => ({ref:doc(db,"students",student.id), log:doc(collection(db,"recitationLogs"))}));
+            await runTransaction(db, async transaction => {
+              const fresh = await Promise.all(entries.map(entry => transaction.get(entry.ref)));
+              fresh.forEach((snap,i) => {
+                if (!snap.exists()) throw new Error("A selected student no longer exists.");
+                const student = snap.data(), entry = entries[i];
+                const currentTermTotal = yearTermPoints(student,term), currentAllTimeTotal = Number(student.totalPoints)||0;
+                if(action==="deduct" && (currentTermTotal<pointAmount||currentAllTimeTotal<pointAmount)) throw new Error("A student's points changed; insufficient points for deduction.");
+                transaction.update(entry.ref,{
+                  totalPoints:action==="deduct"?currentAllTimeTotal-pointAmount:increment(pointAmount),
+                  [termField]:action==="deduct"?currentTermTotal-pointAmount:increment(pointAmount),
+                  latestAt:serverTimestamp(),latestPoints:pointChange,latestTermId:term.id,latestTermName:term.name,updatedAt:serverTimestamp()
+                });
+                transaction.set(entry.log,{
+                  studentId:entry.ref.id,fullName:student.fullName||"",section:student.section||"",
+                  points:pointChange,activity,termId:term.id,termName:term.name,schoolYear:term.schoolYear,
+                  bulk:true,bulkDeduction:action==="deduct",adjustedBy:auth.currentUser.email||"",createdAt:serverTimestamp()
+                });
               });
-            } else {
-              batch.update(studentRef, {
-                totalPoints: increment(pointAmount),
-                [termField]: increment(pointAmount),
-                latestAt: serverTimestamp(),
-                latestPoints: pointAmount,
-                latestTermId: term.id,
-                latestTermName: term.name,
-                updatedAt: serverTimestamp()
-              });
-            }
-
-            batch.set(logRef, {
-              studentId: student.id,
-              fullName: student.fullName || "",
-              section: student.section || "",
-              points: pointChange,
-              activity,
-              termId: term.id,
-              termName: term.name,
-              schoolYear: term.schoolYear,
-              bulk: true,
-              bulkDeduction: action === "deduct",
-              adjustedBy: auth.currentUser.email || "",
-              createdAt: serverTimestamp()
             });
-          });
-
-          await batch.commit();
+            committed += chunk.length;
+            chunk.forEach(student=>bulkSelectedIds.delete(student.id));
+          }
+        } catch(error) {
+          throw new Error(error.message + (committed ? " Already applied to "+committed+" student(s); those students were deselected." : ""));
         }
 
         const sign = action === "deduct" ? "-" : "+";
@@ -1631,6 +1580,7 @@
       } catch (error) {
         showResult("error", (action === "deduct" ? "Bulk deduction failed:\n" : "Bulk save failed:\n") + error.message);
         bulkStatus.textContent = action === "deduct" ? "Bulk deduction failed." : "Bulk save failed.";
+        renderBulkStudents();
         errorFeedback();
       } finally {
         bulkBusy = false;
@@ -1654,7 +1604,7 @@
       const points = Number(pointsInput.value);
       const activity = getDefaultActivityName();
       const term = getTermInfo();
-      const termField = "termTotals." + term.id;
+      const termField = yearTermField(term);
 
       if (!studentId) {
         showResult("error", "Please scan or type a Student ID.");

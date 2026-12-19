@@ -1,0 +1,81 @@
+RECITATION CENTRAL V4 — LOCAL HTML + FIRESTORE
+============================================
+No Node.js. No npm. No Cloud Functions. No local web server required.
+Extract all files to one folder. Open index.html or admin-firebase.html directly.
+An internet connection is required for Firebase Authentication and Firestore.
+
+A. OPEN THE REGULAR ADMIN NOW
+1. Double-click admin-firebase.html (or use index.html → Admin).
+2. Click the heart/menu icon and sign in with your usual teacher email/password.
+   The original student dashboard uses your existing Firebase project and existing
+   Firestore rules. It does not wait for QR configuration. No GitHub deployment
+   is needed to open or use it. If previous V2 rules were already published,
+   complete B to authorize your staff accounts.
+
+B. ACTIVATE THE NEW QR FEATURE (ONE-TIME, FIREBASE CONSOLE ONLY)
+Your original rules reject student QR redemption and QR collections. To support
+a one-time award without Node.js, use the included V4 rules and a trusted teacher
+UID allowlist. Do NOT replace the rules until each teacher UID is enabled.
+
+1. Firebase Console → your existing project recitation-central →
+   Authentication → Users. Copy the UID of your existing teacher account.
+   The QR panel in local Admin also displays your UID and has a Copy UID button.
+2. Firebase Console → Firestore Database → Data → Start collection
+   Collection ID: recitationAdmins
+   Document ID: paste your teacher UID
+   Field: enabled   Type: boolean   Value: true
+   Save. Repeat for every existing trusted teacher who needs write access.
+   Only the Firebase Console/project owner may create or change these permissions.
+3. Firebase Console → Firestore Database → Rules.
+   Replace the rules with the COMPLETE contents of FIREBASE_RULES.txt and Publish.
+   Keep a copy of your old rules as backup. The new rules preserve the existing
+   student/section/setting collections and public leaderboard, and restrict
+   score changes to authorized teachers or a valid atomic QR transaction.
+4. Return to local admin-firebase.html. Click Check access (or sign out/in).
+   Open QR CODE CHIT GENERATOR. The normal dashboard is independent of QR setup.
+
+C. GENERATE PRINTABLE PDF LOCALLY
+1. Open QR CODE CHIT GENERATOR → Generate & Print.
+2. The Redemption page URL defaults to your local redeem.html file. This is
+   suitable for testing on this computer. You can enter your intended public
+   HTTPS URL (for example https://YOUR-HOST/YOUR-PROJECT/redeem.html) now, before
+   uploading if you already know the URL. Use a URL ending in redeem.html.
+3. Choose quantities and Generate Printable PDF. Real QR codes are registered in
+   Firestore first, then the downloadable A4 PDF is produced: 60 chits/page.
+4. The QR PDF generated using a local file:// URL CANNOT open on students'
+   phones or other computers. For real distribution, enter the final public
+   HTTPS URL (or a reachable local-network HTTP address) and use Previous Batches
+   → Reprint PDF. Reprinting keeps exactly the same token and fixed point value;
+   only the destination address changes if you choose a different URL.
+5. To test locally, open Redemption Monitoring and click Open QR beside an
+   unused chit. The redemption page opens in another tab, even from local files.
+   Enter a registered Student ID. The new rules enforce that the code is used
+   only once. Test only with an existing student whose score you intend to adjust.
+
+D. PUBLISH LATER (OPTIONAL UNTIL YOU DISTRIBUTE THE CHITS)
+Upload the website files, including vendor/ and all HTML/CSS/JS/icon files,
+to the root of your GitHub Pages repo when ready. The rules and this guide are
+not website files and may remain local. QR redemption is called directly
+against Firebase so GitHub does not run any server code.
+
+SECURITY AND COMPATIBILITY
+- The existing teacher dashboard, scanner, watch scanner, and leaderboard use
+  the same Firebase project and records. No database migration or reset.
+- Each redemption is a four-document Firestore transaction. The server-side
+  security rules verify the code, point amount, term using server time in PHT,
+  exact point deltas, one-time log, and term ledger. Invalid writes are denied.
+  Only trusted staff may generate or disable a chit; redeemed/disabled codes
+  cannot be reset from the browser. Public queries cannot list QR codes.
+- As in the original app, student records are publicly readable to support
+  the classroom leaderboard; Student ID alone does not authenticate the
+  student's identity. Known, unguessable QR URLs are bearer rewards.
+- New QR-only ledger docs contain student ID, term, and points (not name or
+  section) and allow known-ID reads for the transaction. Redemption records
+  with identity are in staff-only logs. Treat unused QR links as private.
+- The earlier Node/Functions V2/V3 packages are superseded. If you already
+  deployed them and generated real QR records, ask for a compatibility
+  migration before using the new ledger; older ledger IDs differ. Do not
+  delete production records. If those versions were never deployed, no migration
+  is necessary.
+- No live Firebase rules or data were changed during development. Follow B
+  in the Firebase Console to activate the new QR feature.

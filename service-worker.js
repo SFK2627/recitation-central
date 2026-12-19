@@ -1,13 +1,20 @@
-const CACHE_NAME = "recitation-central-camera-modal-v3";
+const CACHE_NAME = "recitation-central-qr-chits-v6-square";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./view.html",
   "./firebase-index.html",
   "./scanner-firebase.html",
   "./watch-scanner.html",
   "./view-firebase.html",
   "./admin-firebase.html",
+  "./term-utils.js",
+  "./qr-admin.js",
+  "./qr-firestore.js",
+  "./qr-admin.css",
+  "./qr-print.js",
+  "./vendor/jspdf.umd.min.js",
+  "./vendor/qrcode.js",
+  "./firebase-config.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
@@ -39,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== "GET") {
+  if (request.method !== "GET" || /\/redeem(?:\.html|\.js|\.css)?$/.test(url.pathname)) {
     return;
   }
 
@@ -59,15 +66,17 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetchAndCache = fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        });
-
-      return cached || fetchAndCache;
-    }).catch(() => caches.match("./firebase-index.html"))
+    fetch(request).then(response => {
+      if(response.ok) {
+        const copy=response.clone();
+        caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));
+      }
+      return response;
+    }).catch(async () => {
+      const cached=await caches.match(request);
+      if(cached)return cached;
+      if(request.mode==="navigate")return caches.match("./firebase-index.html");
+      return Response.error();
+    })
   );
 });

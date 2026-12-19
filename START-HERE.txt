@@ -1,3 +1,5 @@
+V7 IMPORTANT: Publish the updated FIREBASE_RULES.txt before generating PDFs. Each batch is marked issued in Firestore before download; if the browser blocks or loses the download, it remains locked. Older batches have no issuance history. Do not download them if already printed. Saved PDF files can still be copied or printed; each QR can only be redeemed once.
+
 RECITATION CENTRAL V4 — LOCAL HTML + FIRESTORE
 ============================================
 No Node.js. No npm. No Cloud Functions. No local web server required.

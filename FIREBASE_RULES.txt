@@ -156,7 +156,11 @@ service cloud.firestore {
     match /qrBatches/{batchId} {
       allow read: if staff();
       allow create: if staff() && validNewBatch(batchId,request.resource.data);
-      allow update, delete: if false;
+      allow update: if staff() && !resource.data.keys().hasAny(['pdfIssuedAt','pdfIssuedBy'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pdfIssuedAt','pdfIssuedBy'])
+        && request.resource.data.pdfIssuedAt == request.time
+        && request.resource.data.pdfIssuedBy == request.auth.uid;
+      allow delete: if false;
     }
     match /qrChits/{code} {
       // Only high-entropy known codes can be inspected, not the collection.

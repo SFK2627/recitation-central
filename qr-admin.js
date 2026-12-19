@@ -6,7 +6,7 @@ const time=(v)=>v?.toMillis?.()||0;
 const MAX=400;
 function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   const root=el("qrAdmin"),content=el("qrContent");
-  const {collection,query,where,getDocs,getDoc,doc,onSnapshot}=fs;
+  const {collection,query,where,getDocs,getDoc,doc,onSnapshot,runTransaction,serverTimestamp}=fs;
   const api=window.RecitationQrApi.create({auth,db,fs});
   const call=(name,data)=>api[name](data);
   const {printChits}=window.RecitationQrPrint;
@@ -20,7 +20,7 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   urlInput.addEventListener("change",()=>{try{localStorage.setItem("rcQrRedemptionUrl",urlInput.value.trim());}catch{}});
   function restorePending(){try{pending=JSON.parse(localStorage.getItem(storageKey())||"null");}catch{pending=null;}}
   function savePending(value){pending=value;try{value?localStorage.setItem(storageKey(),JSON.stringify(value)):localStorage.removeItem(storageKey());}catch{}}
-  function setBusy(value){busy=value;el("qrGenerate").disabled=value;el("qrPrint").disabled=value||!el("qrBatch").value;el("qrGenerate").textContent=value?"PLEASE WAIT…":"GENERATE PRINTABLE PDF";qty.forEach((q,i)=>q.disabled=value||(mode!=="mixed"&&mode!==String(i+1)));document.querySelectorAll("[data-qr-mode]").forEach(b=>b.disabled=value);}
+  function setBusy(value){busy=value;el("qrGenerate").disabled=value;el("qrPrint").disabled=value||!el("qrBatch").value||!!allBatches.find(b=>b.batchId===el("qrBatch").value)?.pdfIssuedAt;el("qrGenerate").textContent=value?"PLEASE WAIT…":"GENERATE PRINTABLE PDF";qty.forEach((q,i)=>q.disabled=value||(mode!=="mixed"&&mode!==String(i+1)));document.querySelectorAll("[data-qr-mode]").forEach(b=>b.disabled=value);}
   function quantities(){return Object.fromEntries(qty.map((q,i)=>[i+1,mode!=="mixed"&&mode!==String(i+1)?0:Number(q.value)]));}
   function updateQty(){const q=quantities(),sum=Object.values(q).reduce((a,b)=>a+b,0);el("qrQuantitySummary").textContent=sum+" chits • "+(q[1]+2*q[2]+3*q[3])+" total possible points • A4, 60 chits/page • "+Math.ceil(sum/60)+" page(s) (maximum "+MAX+" per batch)";}
   function changeMode(next){mode=next;document.querySelectorAll("[data-qr-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.qrMode===mode)));qty.forEach((q,i)=>q.disabled=busy||(mode!=="mixed"&&mode!==String(i+1)));updateQty();}
@@ -29,12 +29,12 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     const select=el("qrBatch"),filter=el("qrFilterBatch"),old=select.value,oldFilter=filter.value;
     select.replaceChildren(new Option("Select a batch",""));filter.replaceChildren(new Option("All batches",""));
     for(const b of allBatches){
-      const text=b.batchId.slice(0,10).toUpperCase()+" · "+b.total+" chits · "+formatDate(b.createdAt);
+      const text=b.batchId.slice(0,10).toUpperCase()+" · "+b.total+" chits · "+formatDate(b.createdAt)+(b.pdfIssuedAt?" · PDF issued":" · Not issued");
       select.add(new Option(text,b.batchId));filter.add(new Option(text,b.batchId));
     }
     if(allBatches.some(b=>b.batchId===old))select.value=old;
     if(allBatches.some(b=>b.batchId===oldFilter))filter.value=oldFilter;
-    el("qrPrint").disabled=busy||!select.value;
+    el("qrPrint").disabled=busy||!select.value||!!allBatches.find(b=>b.batchId===select.value)?.pdfIssuedAt;
   }
   function renderMonitor(){
     const stats={generated:allCodes.length,redeemed:0,unused:0,disabled:0};
@@ -105,8 +105,15 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
     const snap=await getDocs(query(collection(db,"qrChits"),where("batchId","==",id)));
     const records=snap.docs.map(d=>({...d.data(),id:d.id}));
     if(!b){const batchSnap=await getDocs(query(collection(db,"qrBatches"),where("batchId","==",id)));if(batchSnap.empty)throw new Error("Batch not found.");Object.assign(batch,batchSnap.docs[0].data());}
-    printChits(batch,records,{pageUrl});
-    status("PDF downloaded. Batch "+id.slice(0,10).toUpperCase()+" contains "+batch.total+" registered QR codes. Reprinting this batch never generates new codes."+ (pageUrl.startsWith("file:")?" Local test URL: this PDF works on this computer only. Reprint with your public URL to distribute to phones.":""));
+    const pdf=printChits(batch,records,{pageUrl,save:false});
+    await runTransaction(db,async tx=>{
+      const ref=doc(db,"qrBatches",id), current=await tx.get(ref);
+      if(!current.exists())throw new Error("Batch not found.");
+      if(current.data().pdfIssuedAt)throw new Error("PDF already issued. Duplicate download blocked.");
+      tx.update(ref,{pdfIssuedAt:serverTimestamp(),pdfIssuedBy:auth.currentUser.uid});
+    });
+    pdf.save("recitation-chits-"+id.slice(0,12)+".pdf");
+    status("PDF downloaded. Batch "+id.slice(0,10).toUpperCase()+" contains "+batch.total+" registered QR codes. Duplicate downloads are blocked."+ (pageUrl.startsWith("file:")?" Local test URL: this PDF works on this computer only. Use a public URL before generating a new batch.":""));
   }
   el("qrToggle").addEventListener("click",()=>{content.hidden=!content.hidden;el("qrToggle").textContent=content.hidden?"Open":"Close";el("qrToggle").setAttribute("aria-expanded",String(!content.hidden));});
   document.querySelectorAll("[data-qr-tab]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.qrTab)));
@@ -115,16 +122,16 @@ function mountQrAdmin({auth,db,fs,onIdTokenChanged}){
   for(const id of ["qrSearch","qrFilterStatus","qrFilterPoints","qrFilterBatch","qrFilterTerm"]){el(id).addEventListener(id==="qrSearch"?"input":"change",()=>{page=0;renderMonitor();});}
   el("qrTotalsSearch").addEventListener("input",renderTotals);el("qrTotalsTerm").addEventListener("change",renderTotals);
   el("qrPrev").addEventListener("click",()=>{page--;renderMonitor();});el("qrNext").addEventListener("click",()=>{page++;renderMonitor();});
-  el("qrBatch").addEventListener("change",()=>{el("qrPrint").disabled=busy||!el("qrBatch").value;});
+  el("qrBatch").addEventListener("change",()=>{el("qrPrint").disabled=busy||!el("qrBatch").value||!!allBatches.find(b=>b.batchId===el("qrBatch").value)?.pdfIssuedAt;});
   el("qrGenerate").addEventListener("click",async()=>{
     if(busy)return;
     let target;try{target=redemptionPage();}catch(e){status(e.message,true);return;}
     const q=quantities(),sum=Object.values(q).reduce((a,b)=>a+b,0);
     if(Object.values(q).some(n=>!Number.isInteger(n)||n<0)||sum<1||sum>MAX){status("Enter whole-number quantities totaling 1–"+MAX+" chits.",true);return;}
     if(pending&&JSON.stringify(pending.quantities)!==JSON.stringify(q)){status("A previous generation request is pending. Restore its original quantities or use Recover pending batch before generating a new one.",true);return;}
-    if(!confirm("Register "+sum+" new redeemable QR chits?"+(target.startsWith("file:")?" The local QR link works on this computer only. You can reprint these same codes with your public redemption URL later.":"")))return;
+    if(!confirm("Register "+sum+" new redeemable QR chits?"+(target.startsWith("file:")?" The local QR link works on this computer only. Use your public URL before issuing a production batch.":"")))return;
     const request=pending||{requestId:window.RecitationQrApi.randomToken(),quantities:q};savePending(request);setBusy(true);status("Registering QR chits in Firebase…");
-    try{const result=await call("generateQrBatch",request);savePending(null);status("Batch registered. Preparing your print-ready PDF…");await downloadBatch(result.batchId);}catch(e){status((pending?"Registration not confirmed. Use Recover pending batch to safely retry. ":"Batch registered; reprint it under Previous batches. ")+e.message,true);}finally{setBusy(false);}
+    try{const result=await call("generateQrBatch",request);savePending(null);status("Batch registered. Preparing your print-ready PDF…");await downloadBatch(result.batchId);}catch(e){status((pending?"Registration not confirmed. Use Recover pending batch to safely retry. ":"Batch registered; check its issuance status under Previous batches. ")+e.message,true);}finally{setBusy(false);}
   });
   el("qrRecover").addEventListener("click",async()=>{
     if(busy)return;

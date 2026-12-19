@@ -10,7 +10,7 @@ function redemptionUrl(code,pageUrl=location.href){
   url.hash="code="+encodeURIComponent(code);
   return url.href;
 }
-function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF,qrFactory=window.qrcode}={}){
+function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF,qrFactory=window.qrcode,save=true}={}){
   if(typeof jsPDF!=="function"||typeof qrFactory!=="function")throw new Error("PDF/QR libraries did not load. Check internet and retry.");
   if(!batch||!Array.isArray(chits)||chits.length!==batch.total)throw new Error("Batch records are incomplete. Reload the batch before printing.");
   if(new Set(chits.map(c=>c.id)).size!==chits.length||chits.some(c=>!THEMES[c.points]))throw new Error("Invalid batch records.");
@@ -33,9 +33,9 @@ function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF
     ink([255,255,255]);txt("ICT 8",x+w/2,y+3.1,8,true,{align:"center"});
     txt("</>",x+1.2,y+2.9,5,true);txt("{}",x+w-3.7,y+2.9,5,true);
     const qr=qrFactory(0,"M");qr.addData(redemptionUrl(c.id,pageUrl));qr.make();
-    const modules=qr.getModuleCount(),square=19,cell=square/(modules+8),qx=x+(w-square)/2,qy=y+4.3;
-    ink(theme.ink);txt(batch.batchId.slice(0,7).toUpperCase()+" / "+String(c.serial).padStart(3,"0"),x+w/2,y+24.1,4.2,false,{align:"center"});
-    fill(theme.light);doc.rect(x+.1,y+24.6,w-.2,2.8,"F");
+    const modules=qr.getModuleCount(),square=17,cell=square/(modules+8),qx=x+(w-square)/2,qy=y+4.5;
+    ink(theme.ink);txt(batch.batchId.slice(0,7).toUpperCase()+" / "+String(c.serial).padStart(3,"0"),x+w/2,y+23.5,4.8,false,{align:"center"});
+    fill(theme.light);doc.rect(x+.1,y+24.3,w-.2,3.1,"F");
     ink(theme.ink);txt(c.points+" RECITATION "+(c.points===1?"POINT":"POINTS"),x+w/2,y+26.65,5.2,true,{align:"center"});
     fill([255,255,255]);doc.rect(qx,qy,square,square,"F");
     fill([0,0,0]);
@@ -53,7 +53,7 @@ function printChits(batch,chits,{pageUrl=location.href,jsPDF=window.jspdf?.jsPDF
   });
   const pages=doc.getNumberOfPages();
   for(let p=1;p<=pages;p++){doc.setPage(p);ink([110,120,135]);txt("RECITATION CENTRAL  |  "+batch.batchId.slice(0,12).toUpperCase()+"  |  "+p+" / "+pages,105,294,6.2,false,{align:"center"});}
-  doc.save("recitation-chits-"+batch.batchId.slice(0,12)+".pdf");
+  if(save)doc.save("recitation-chits-"+batch.batchId.slice(0,12)+".pdf");
   return doc;
 }
 

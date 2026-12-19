@@ -1,7 +1,8 @@
-const CACHE_NAME = "recitation-central-qr-chits-v6-square";
+const CACHE_NAME = "recitation-central-qr-chits-v8-student";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./student.html",
   "./firebase-index.html",
   "./scanner-firebase.html",
   "./watch-scanner.html",
@@ -75,7 +76,7 @@ self.addEventListener("fetch", (event) => {
     }).catch(async () => {
       const cached=await caches.match(request);
       if(cached)return cached;
-      if(request.mode==="navigate")return caches.match("./firebase-index.html");
+      if(request.mode==="navigate")return new Response("Offline. Please reconnect and reload.",{status:503});
       return Response.error();
     })
   );

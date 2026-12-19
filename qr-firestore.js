@@ -94,7 +94,7 @@
         tx.update(studentRef,{totalPoints:increment(points),[window.RecitationTerm.termField(term)]:increment(points),latestAt:time(),latestPoints:points,latestTermId:term.id,latestTermName:term.name,updatedAt:time(),lastQrChit:code});
         tx.set(ref("recitationLogs","qr_"+code),{studentId,fullName:name,section,points,activity:"QR Chit Redemption",termId:term.id,termName:term.name,schoolYear:term.schoolYear,qrChitId:code,batchId:chit.batchId,createdAt:time(),source:"qr-chit"});
         tx.set(ledger,{studentId,schoolYear:term.schoolYear,termId:term.id,termName:term.name,points:total,lastQrChit:code,updatedAt:time()});
-        return {status:"success",studentId,fullName:name,points,total,termName:term.name,schoolYear:term.schoolYear};
+        return {status:"success",studentId,fullName:name,points,total:window.RecitationTerm.termPoints(student,term)+points,termId:term.id,termName:term.name,schoolYear:term.schoolYear};
       });
     }
     async function redeemQrChit(data){

@@ -6,6 +6,7 @@ const call=(name,data)=>api[name](data);
 const el=id=>document.getElementById(id);
 const code=new URLSearchParams(location.hash.slice(1)).get("code")||"";
 const validCode=/^[A-Za-z0-9_-]{43}$/.test(code);
+let claimed=null;
 let audio=null,sound=true,busy=false,checked=false;
 try{sound=localStorage.getItem("rcChitSound")!=="off";}catch{}
 function renderSound(){const ready=sound&&audio?.state==="running";el("soundButton").setAttribute("aria-pressed",String(Boolean(ready)));el("soundButton").setAttribute("aria-label",ready?"Mute sound":"Enable sound");el("soundLabel").textContent=!sound?"Off":ready?"On":"Enable";}
@@ -47,9 +48,10 @@ function confetti(){
   for(let i=0;i<21;i++){const n=document.createElement("i");n.style.setProperty("--x",(i*47%100)+"%");n.style.setProperty("--c",["#9df3d6","#9ac9ff","#f5db9a","#c5b5ff"][i%4]);n.style.setProperty("--delay",(i%7)*.045+"s");n.style.setProperty("--dx",((i%5)-2)*19+"px");c.append(n);}
 }
 function success(data){
+  claimed=data;
   text("successName",data.fullName);text("successId","Student ID: "+data.studentId);
   text("receivedPoints","+"+data.points);text("receivedUnit",data.points===1?"POINT":"POINTS");
-  text("totalPoints",String(data.total));text("totalTerm","QR-earned · "+data.termName+" · "+data.schoolYear);
+  text("totalPoints",String(data.total));text("totalTerm",data.termName+" · "+data.schoolYear);
   show("successView");confetti();tone(true);
 }
 async function inspect(){
@@ -77,7 +79,10 @@ el("claimForm").addEventListener("submit",async e=>{
   finally{busy=false;el("claimButton").disabled=false;el("studentId").disabled=false;el("claimButton").textContent="CLAIM POINTS →";}
 });
 el("retryButton").addEventListener("click",()=>{unlock();inspect();});
-function done(){location.replace(new URL("firebase-index.html",location.href).href);}
+function done(){
+  if(claimed){try{sessionStorage.setItem("rcStudentId",claimed.studentId);}catch{}}
+  location.replace(new URL("student.html",location.href).href);
+}
 el("successDone").addEventListener("click",done);el("errorDone").addEventListener("click",done);
 inspect();
 

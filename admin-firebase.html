@@ -722,7 +722,28 @@
         grid-template-columns: 1fr;
       }
     }
-  </style>
+  
+/* Compact redemption monitoring */
+#qrAdmin [data-view="monitor"] .qr-kpis{gap:6px;margin:6px 0}
+#qrAdmin [data-view="monitor"] .qr-kpi{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 6px;border-radius:8px}
+#qrAdmin [data-view="monitor"] .qr-kpi strong{font-size:19px}
+#qrAdmin [data-view="monitor"] .qr-filter{gap:6px;margin:6px 0;grid-template-columns:2fr repeat(4,minmax(0,1fr))}
+#qrAdmin [data-view="monitor"] .qr-filter input,#qrAdmin [data-view="monitor"] .qr-filter select{min-height:32px;height:32px;padding:5px 8px;font-size:12px}
+#qrBulk{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;padding:6px 0;border-bottom:1px solid #e2e8f0}
+#qrBulk button,#qrBulk summary{width:auto;min-height:30px;padding:5px 10px;border:1px solid #d5dee8;border-radius:6px;background:white;color:#23364d;font-size:12px;font-weight:600;cursor:pointer;line-height:18px}
+#qrBulk button:hover:not(:disabled),#qrBulk summary:hover{background:#edf3f9}
+#qrBulk button:disabled{opacity:.4;cursor:not-allowed}
+#qrBulk #qrDeleteSelected{margin-left:auto;color:#a52b35;border-color:#e8c8cc}
+#qrSelectedCount{font-size:12px;color:#64748b}
+#qrBulk .qr-bulk-menu{position:relative}
+#qrBulk summary{list-style:none;display:block}
+#qrBulk summary::-webkit-details-marker{display:none}
+#qrBulk .qr-bulk-popover{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:195px;background:white;border:1px solid #d5dee8;border-radius:8px;padding:5px;box-shadow:0 6px 18px #17243a20}
+#qrBulk .qr-bulk-popover button{display:block;width:100%;text-align:left;border:0;color:#a52b35}
+#qrAdmin [data-view="monitor"] .qr-table td,#qrAdmin [data-view="monitor"] .qr-table th{padding:6px 8px}
+#qrAdmin [data-view="monitor"] .qr-table input[type="checkbox"]{width:16px;min-height:16px;height:16px;margin:0}
+@media(max-width:650px){#qrAdmin [data-view="monitor"] .qr-filter{grid-template-columns:repeat(2,minmax(0,1fr))}#qrAdmin [data-view="monitor"] .qr-filter input{grid-column:1/-1}#qrAdmin [data-view="monitor"] .qr-kpi{flex-direction:column;gap:2px}#qrBulk #qrDeleteSelected{margin-left:0}}
+</style>
   <link rel="stylesheet" href="qr-admin.css">
   <link rel="stylesheet" href="admin-compact.css">
   <script defer src="vendor/jspdf.umd.min.js"></script>
@@ -822,7 +843,7 @@
               <select id="qrFilterBatch" aria-label="Filter batch"><option value="">All batches</option></select>
               <select id="qrFilterTerm" aria-label="Filter term"><option value="">All terms</option></select>
             </div>
-            <div id="qrBulk" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0"><button type="button" id="qrSelectAll">Select all filtered</button><button type="button" id="qrClearSelection">Clear</button><button type="button" id="qrDeleteSelected">Delete selected</button><button type="button" id="qrDeleteBatch">Delete unused in batch</button><button type="button" id="qrDeleteAll">Delete all unused</button><span id="qrSelectedCount" aria-live="polite"></span></div><div class="qr-scroll"><table class="qr-table"><thead><tr><th>Select</th><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
+            <div id="qrBulk" class="qr-bulk-toolbar"><button type="button" id="qrSelectAll">Select all filtered</button><button type="button" id="qrClearSelection">Clear</button><span id="qrSelectedCount" aria-live="polite"></span><button type="button" id="qrDeleteSelected">Delete selected</button><details class="qr-bulk-menu"><summary>Bulk actions &#9662;</summary><div class="qr-bulk-popover"><button type="button" id="qrDeleteBatch">Delete unused in batch</button><button type="button" id="qrDeleteAll">Delete all unused</button></div></details></div><div class="qr-scroll"><table class="qr-table"><thead><tr><th>Select</th><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
             <div class="qr-page"><button id="qrPrev" type="button" class="qr-inline-button">Previous</button><span id="qrPageLabel"></span><button id="qrNext" type="button" class="qr-inline-button">Next</button></div>
           </div>
           <div class="qr-view" data-view="totals" hidden>
@@ -971,6 +992,7 @@
   <script src="qr-print.js"></script>
   <script src="qr-firestore.js"></script>
   <script src="qr-admin.js"></script>
+<script>document.querySelector('.qr-bulk-menu').addEventListener('click',function(e){if(e.target.closest('button')&&!e.target.disabled)this.open=false;});document.addEventListener('click',function(e){var m=document.querySelector('.qr-bulk-menu');if(!m.contains(e.target))m.open=false;});</script>
   <script>
     window.setTimeout(function(){
       if(!window.recitationAdminReady){

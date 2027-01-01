@@ -60,7 +60,14 @@ async function inspect(){
   try{
     const r=await call("inspectQrChit",{code});
     if(r.status!=="unused"){rejection(r.status);return;}
-    checked=true;text("pointValue",String(r.points));text("pointUnit",r.points===1?"POINT":"POINTS");el("pointValue").parentElement.dataset.points=String(r.points);
+    checked=true;
+    text("subjectTitle",r.subject);document.title="Claim Recitation Points · "+r.subject;
+    text("subjectHint","For Grade "+(r.subject==="ICT 10"?"10":"8")+" students only.");
+    const mark=el("subjectMark");
+    if(r.subject==="ICT 10"){
+      mark.innerHTML='<svg width="32" height="25" viewBox="0 0 32 25" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="3" width="26" height="19" rx="3"/><rect x="1" y="9" width="5" height="7" rx="1" fill="currentColor"/><rect x="12" y="8" width="9" height="9" rx="1"/><path d="M8 6h18M8 19h18M14 6v2m3-2v2m3-2v2m-6 9v2m3-2v2m3-2v2"/><circle cx="26" cy="12" r="1.6"/></svg>';
+    }else mark.textContent="</>";
+    text("pointValue",String(r.points));text("pointUnit",r.points===1?"POINT":"POINTS");el("pointValue").parentElement.dataset.points=String(r.points);
     text("formError","");show("claimView");
   }catch(e){console.error("QR verification could not be completed.",e.code||"");rejection("connection");}
 }
@@ -74,6 +81,8 @@ el("claimForm").addEventListener("submit",async e=>{
     const r=await call("redeemQrChit",{code,studentId:id});
     if(r.status==="success"){success(r);return;}
     if(r.status==="student-not-found"){text("formError","Student ID not found. Check your ID and try again.");tone(false);return;}
+    if(r.status==="wrong-subject"){text("formError","This "+r.subject+" chit is exclusive to Grade "+(r.subject==="ICT 10"?"10":"8")+". Your section is not eligible.");tone(false);return;}
+    if(r.status==="section-unassigned"){text("formError","Your section is not assigned to a subject yet. Please ask your ICT teacher. This chit has not been used.");tone(false);return;}
     rejection(r.status);
   }catch(e){if(e.code==="invalid-argument"){text("formError","Invalid Student ID. Check your ID and try again.");tone(false);}else{console.error("QR claim response not confirmed.",e.code||"");rejection("connection");}}
   finally{busy=false;el("claimButton").disabled=false;el("studentId").disabled=false;el("claimButton").textContent="CLAIM POINTS →";}

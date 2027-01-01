@@ -793,6 +793,7 @@
             <button type="button" role="tab" data-qr-tab="generate" aria-selected="true">Generate &amp; Print</button>
             <button type="button" role="tab" data-qr-tab="monitor" aria-selected="false">Redemption Monitoring</button>
             <button type="button" role="tab" data-qr-tab="totals" aria-selected="false">Student QR Totals</button>
+            <button type="button" role="tab" data-qr-tab="subjects" aria-selected="false">Subject Settings</button>
           </div>
           <div id="qrStatus" class="qr-status" role="status" aria-live="polite"></div>
           <div id="qrSetup" class="qr-status" hidden>
@@ -808,6 +809,11 @@
             <input id="qrPublicUrl" type="text" placeholder="https://your-website/redeem.html" spellcheck="false">
             <p class="qr-preview-note">Local HTML works for testing. Use your public HTTPS redeem.html URL before distributing printed chits to students' phones. You can reprint the same batch with a new URL.</p></details>
             <h3 class="qr-subtitle">Generate new chits</h3>
+            <div class="qr-subjects" role="group" aria-label="Choose subject">
+              <button type="button" data-qr-subject="ICT 8" aria-pressed="true"><strong>ICT 8</strong><span>Web Development</span></button>
+              <button type="button" data-qr-subject="ICT 10" aria-pressed="false"><strong>ICT 10</strong><span>Arduino &amp; Robotics</span></button>
+            </div>
+            <p id="qrSubjectStatus" class="qr-preview-note"></p>
             <div class="qr-modes" aria-label="Point categories">
               <button type="button" data-qr-mode="1" aria-pressed="false">1 Point</button>
               <button type="button" data-qr-mode="2" aria-pressed="false">2 Points</button>
@@ -840,13 +846,20 @@
             </div>
             <div class="qr-filter">
               <input id="qrSearch" type="search" placeholder="Name, ID, batch or serial" aria-label="Search QR codes">
+              <select id="qrFilterSubject" aria-label="Subject"><option value="">All subjects</option><option value="ICT 8">ICT 8</option><option value="ICT 10">ICT 10</option></select>
               <select id="qrFilterStatus" aria-label="Redemption status"><option value="">Active chits</option><option value="unused">Unused</option><option value="redeemed">Redeemed</option><option value="disabled">Disabled</option></select>
               <select id="qrFilterPoints" aria-label="Point category"><option value="">All point values</option><option value="1">1 point</option><option value="2">2 points</option><option value="3">3 points</option><option value="5">5 points</option></select>
               <select id="qrFilterBatch" aria-label="Filter batch"><option value="">All batches</option></select>
               <select id="qrFilterTerm" aria-label="Filter term"><option value="">All terms</option></select>
             </div>
-            <div id="qrBulk" class="qr-bulk-toolbar"><button type="button" id="qrSelectAll">Select all filtered</button><button type="button" id="qrClearSelection">Clear</button><span id="qrSelectedCount" aria-live="polite"></span><button type="button" id="qrDeleteSelected">Delete selected</button><details class="qr-bulk-menu"><summary>Bulk actions &#9662;</summary><div class="qr-bulk-popover"><button type="button" id="qrDeleteBatch">Delete unused in batch</button><button type="button" id="qrDeleteAll">Delete all unused</button></div></details></div><div class="qr-scroll"><table class="qr-table"><thead><tr><th>Select</th><th>Batch / Chit</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
+            <div id="qrBulk" class="qr-bulk-toolbar"><button type="button" id="qrSelectAll">Select all filtered</button><button type="button" id="qrClearSelection">Clear</button><span id="qrSelectedCount" aria-live="polite"></span><button type="button" id="qrDeleteSelected">Delete selected</button><details class="qr-bulk-menu"><summary>Bulk actions &#9662;</summary><div class="qr-bulk-popover"><button type="button" id="qrDeleteBatch">Delete unused in batch</button><button type="button" id="qrDeleteAll">Delete all unused</button></div></details></div><div class="qr-scroll"><table class="qr-table"><thead><tr><th>Select</th><th>Batch / Chit</th><th>Subject</th><th>Points</th><th>Status</th><th>Student</th><th>Student ID</th><th>Section</th><th>Redeemed (PHT)</th><th>Term</th><th>Action</th></tr></thead><tbody id="qrRows"></tbody></table></div>
             <div class="qr-page"><button id="qrPrev" type="button" class="qr-inline-button">Previous</button><span id="qrPageLabel"></span><button id="qrNext" type="button" class="qr-inline-button">Next</button></div>
+          </div>
+          <div class="qr-view" data-view="subjects" hidden>
+            <h3 class="qr-subtitle">Assign subjects to sections</h3>
+            <p class="qr-preview-note">Choose the ICT subject for each existing section, then save. Students in unassigned sections cannot redeem chits. Previously issued chits remain ICT 8.</p>
+            <div id="qrSectionAssignments" class="qr-section-list" aria-live="polite"></div>
+            <button type="button" id="qrSaveSubjects" class="qr-primary" disabled>SAVE SECTION SUBJECTS</button>
           </div>
           <div class="qr-view" data-view="totals" hidden>
             <div class="qr-filter" style="grid-template-columns:1fr 1fr">
@@ -1047,7 +1060,7 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
     try {
-      window.mountRecitationQrAdmin({auth,db,onIdTokenChanged,fs:{collection,doc,getDocs,getDoc,getDocFromServer,query,where,onSnapshot,serverTimestamp,increment,runTransaction}});
+      window.mountRecitationQrAdmin({auth,db,onIdTokenChanged,fs:{collection,doc,getDocs,getDoc,getDocFromServer,query,where,onSnapshot,serverTimestamp,increment,runTransaction,setDoc}});
     } catch(error) {
       console.error("QR controls could not initialize",error);
       const panel=document.getElementById("qrAdmin");

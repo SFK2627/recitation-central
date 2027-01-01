@@ -8,6 +8,24 @@ service cloud.firestore {
           get(/databases/$(database)/documents/recitationAdmins/$(request.auth.uid)).data.get('enabled', false) == true));
     }
     function tokenOk(code) { return code is string && code.matches('[A-Za-z0-9_-]{43}'); }
+    // Legacy chits are ICT 8; the section assignment is teacher-managed.
+    function qrSubject(d) { return d.get('subject','ICT 8'); }
+    function subjectOk(subject) { return subject in ['ICT 8','ICT 10']; }
+    function validSubjectSettings(d) {
+      return d.keys().hasOnly(['ict8Sections','ict10Sections','updatedAt']) &&
+        d.ict8Sections is list && d.ict10Sections is list &&
+        !d.ict8Sections.hasAny(d.ict10Sections) && d.updatedAt==request.time;
+    }
+    function sectionAllowed(chit,student) {
+      let path=/databases/$(database)/documents/settings/qrSubjectSections;
+      let config=exists(path) ? get(path).data : {};
+      let section=student.get('section','');
+      let grade8=config.get('ict8Sections',[]);
+      let grade10=config.get('ict10Sections',[]);
+      return section is string && section.size()>0 &&
+        ((qrSubject(chit)=='ICT 8' && section in grade8 && !(section in grade10)) ||
+         (qrSubject(chit)=='ICT 10' && section in grade10 && !(section in grade8)));
+    }
     function pointsOk(points) { return points is int && points in [1,2,3,5]; }
     function qrPath(code) { return /databases/$(database)/documents/qrChits/$(code); }
     function logPath(code) { return /databases/$(database)/documents/recitationLogs/$('qr_' + code); }
@@ -100,14 +118,14 @@ service cloud.firestore {
         d.activity=='QR Chit Redemption' && d.source=='qr-chit' && d.createdAt==request.time &&
         oldQr.status=='unused' && oldQr.points==d.points && oldQr.batchId==d.batchId &&
         newQr.status=='redeemed' && newQr.redeemedAt==request.time &&
-        oldStudent.fullName==d.fullName && oldStudent.get('section','')==d.section &&
+        oldStudent.fullName==d.fullName && oldStudent.get('section','')==d.section && sectionAllowed(oldQr,oldStudent) &&
         newStudent.lastQrChit==code && newStudent.latestAt==request.time &&
         newStudent.totalPoints==oldStudent.get('totalPoints',0)+d.points &&
         ledger.lastQrChit==code && ledger.updatedAt==request.time &&
         validTerm(d);
     }
     function validNewBatch(id,d) {
-      return tokenOk(id) && d.keys().hasOnly(['batchId','quantities','total','createdAt','createdBy']) &&
+      return tokenOk(id) && d.keys().hasOnly(['batchId','subject','quantities','total','createdAt','createdBy']) && subjectOk(qrSubject(d)) &&
         d.batchId==id && d.createdBy==request.auth.uid && d.createdAt==request.time &&
         d.quantities.keys().hasOnly(['1','2','3','5']) &&
         d.quantities['1'] is int && d.quantities['2'] is int && d.quantities['3'] is int && d.quantities.get('5',0) is int &&
@@ -117,7 +135,7 @@ service cloud.firestore {
     function validNewChit(code,d) {
       let batch = getAfter(/databases/$(database)/documents/qrBatches/$(d.batchId)).data;
       return batch.createdAt==request.time && batch.createdBy==request.auth.uid && d.serial<=batch.total && tokenOk(code) && tokenOk(d.batchId) && pointsOk(d.points) &&
-        d.keys().hasOnly(['batchId','serial','points','status','createdAt','createdBy']) &&
+        d.keys().hasOnly(['batchId','subject','serial','points','status','createdAt','createdBy']) && subjectOk(qrSubject(d)) && qrSubject(d)==qrSubject(batch) &&
         d.serial is int && d.serial>=1 && d.serial<=400 &&
         d.status=='unused' && d.createdBy==request.auth.uid && d.createdAt==request.time;
     }
@@ -143,7 +161,7 @@ service cloud.firestore {
     }
     match /settings/{settingId} {
       allow read: if true;
-      allow create, update: if staff();
+      allow create, update: if staff() && (settingId!='qrSubjectSections' || validSubjectSettings(request.resource.data));
       allow delete: if false;
     }
     match /recitationLogs/{logId} {

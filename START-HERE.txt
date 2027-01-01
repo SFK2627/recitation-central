@@ -1,3 +1,12 @@
+V14 — ICT 8 / ICT 10 QR CHITS
+1. Back up the existing deployed files and Firestore rules.
+2. Upload the updated app files from the patch to your existing site, replacing the matching files. Do not change firebase-config.js or student data.
+3. In Admin > QR Chits > Subject Settings, assign each existing section to ICT 8 or ICT 10, then Save Section Subjects. Confirm every participating section is assigned correctly.
+4. In Firebase Console > Firestore Database > Rules, replace the rules with the COMPLETE new FIREBASE_RULES.txt and Publish. This is required for subject-tagged batch writes and server-enforced redemption restrictions.
+5. Reload the site. In QR Chits > Generate & Print, select one subject per batch and enter quantities. The PDF contains only that subject.
+6. Existing batches without a subject are ICT 8. Unassigned sections cannot redeem; wrong-subject attempts leave the QR unused and do not award points. Previously redeemed chits, student points and logs remain unchanged.
+7. Update the deployed redemption page before distributing new chits. Test one unused chit of each subject with authorized test IDs before distributing (successful claims consume the chits).
+
 V7 IMPORTANT: Publish the updated FIREBASE_RULES.txt before generating PDFs. Each batch is marked issued in Firestore before download; if the browser blocks or loses the download, it remains locked. Older batches have no issuance history. Do not download them if already printed. Saved PDF files can still be copied or printed; each QR can only be redeemed once.
 
 RECITATION CENTRAL V4 — LOCAL HTML + FIRESTORE

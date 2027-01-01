@@ -9,3 +9,14 @@
 #qrSetup button{margin-top:7px}
 
 #qrAdmin .qr-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#qrAdmin .qr-quantity[data-points="5"]{background:#ffedd5;color:#b45309}@media(max-width:600px){#qrAdmin .qr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Subject selection and section assignment */
+.qr-subjects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.qr-subjects button{min-width:0;padding:12px 8px;text-align:center;border-radius:12px;background:#f3f6fa;color:#253a55;border:1px solid #d7e2ed}
+.qr-subjects button strong,.qr-subjects button span{display:block}
+.qr-subjects button strong{font-size:16px;font-weight:850}
+.qr-subjects button span{font-size:11px;margin-top:4px}
+.qr-subjects button[aria-pressed="true"]{background:#193959;color:#fff;border-color:#193959}
+.qr-section-list{display:grid;gap:7px;margin:12px 0;max-height:420px;overflow:auto}
+.qr-section-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(106px,140px);align-items:center;gap:10px;padding:9px 11px;background:#f3f6fa;border-radius:9px;font-size:13px;color:#263a55}
+.qr-section-row select{width:100%;min-width:0;margin:0;padding:8px;border:1px solid #cbd5e1;border-radius:8px;color:#20344d;background:white;font-size:13px}
